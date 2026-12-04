@@ -85,14 +85,15 @@ async function transfer(senderCode, receiverCode, sizes, options = {}) {
   return { totalMs: completeAt - started, fileWaitMs: waits, bytes: sizes.reduce((a,b) => a+b,0), sender, receiver };
 }
 
-test('transport core and final ACK remain unchanged apart from a file-start observer', () => {
-  const sender = definition(source, 'trySendWebRTCFiles')
+// #574 step 1 adds recv-nack handling (receiver rejected data); strip those lines.
+const withoutNack = code => code.split('\n').filter(l => !/peerNack|recv-nack/.test(l)).join('\n');
+test('transport core and final ACK remain unchanged apart from file-start observer and recv-nack', () => {
+  const sender = withoutNack(definition(source, 'trySendWebRTCFiles'))
     .replace(', onFileStart)', ')')
     .replace("      if (typeof onFileStart === 'function') onFileStart(i, resumeOffset, total);\n\n", '');
   assert.equal(sender, definition(baseline, 'trySendWebRTCFiles'));
-  for (const name of ['waitForAck', 'sendDoneFrame']) {
-    assert.equal(definition(source, name), definition(baseline, name));
-  }
+  assert.equal(withoutNack(definition(source, 'waitForAck')), definition(baseline, 'waitForAck'));
+  assert.equal(definition(source, 'sendDoneFrame'), definition(baseline, 'sendDoneFrame'));
 });
 for (const [name, senderCode, receiverCode] of [
   ['new/new', source, source], ['old/new', baseline, source],
@@ -127,7 +128,8 @@ test('receiver preserves matching partial bytes and resets different files', asy
     await sleep(0);
     const meta = {t:'meta', name:'partial.bin', index:0, count:2, size:4, resumable:true};
     sender.dc.send(JSON.stringify(meta)); sender.dc.send(new Uint8Array([1,2]).buffer);
-    sender.dc.send(JSON.stringify({...meta, name: same ? meta.name : 'different.bin'}));
+    // A different file is declared with the size actually sent (2 bytes).
+    sender.dc.send(JSON.stringify({...meta, name: same ? meta.name : 'different.bin', size: same ? 4 : 2}));
     await sleep(10);
     assert.deepEqual(receiver.dc.frames.filter(f => f.data.t === 'resume').map(f => f.data.offset), [0, same ? 2 : 0]);
     assert.deepEqual(starts,[0,same ? 2 : 0]);
@@ -177,4 +179,34 @@ test('benchmark baseline versus patched receiver (synthetic transport, five samp
     console.log(`${count} files: baseline median ${row.summary.baselineMedianMs.toFixed(1)} ms, patched ${row.summary.patchedMedianMs.toFixed(1)} ms`);
   }
   if (process.env.PIPE_BENCH_OUTPUT) await writeFile(process.env.PIPE_BENCH_OUTPUT, JSON.stringify(report,null,2)+'\n');
+});
+
+// #574 step 1: the receiver must verify size and SHA-256 before saving or acking.
+for (const [label, mutate] of [
+  ['truncated (size mismatch)', frames => frames.filter((f, i) => i !== 2)],
+  ['corrupted (sha256 mismatch)', frames => frames.map((f, i) => {
+    if (i !== 2) return f; const c = new Uint8Array(f).slice(); c[0] ^= 0xff; return c.buffer; })],
+]) test(`receiver rejects ${label} data with recv-nack and sender does not report success`, async () => {
+  const {sender, receiver} = pair();
+  // Intercept binary frames sender→receiver and apply the fault.
+  const binary = [];
+  const origSend = sender.dc.send.bind(sender.dc);
+  let held = null;
+  sender.dc.send = data => {
+    if (typeof data !== 'string') { binary.push(data instanceof ArrayBuffer ? data : new Uint8Array(data).slice().buffer); return; }
+    const m = JSON.parse(data);
+    if (m.t === 'done') { for (const b of mutate(binary)) origSend(b); binary.length = 0; }
+    return origSend(data);
+  };
+  const received = [];
+  const recv = receiver.context.tryRecvWebRTC('synthetic', () => {}, (_m, b) => received.push(b), () => {});
+  const bytes = payloads([8192])[0];
+  let allDone = false;
+  const send = sender.context.trySendWebRTCFiles([{file: new File([bytes], 'f.bin'), path: 'synthetic'}],
+    () => {}, () => {}, () => { allDone = true; }, () => {});
+  const [sendOk, recvOk] = await Promise.all([send, recv]);
+  assert.equal(recvOk, false); assert.equal(sendOk, false); assert.equal(allDone, false);
+  assert.equal(received.length, 0, 'bad data must not be delivered');
+  assert.ok(receiver.dc.frames.some(f => f.data.t === 'recv-nack'));
+  assert.ok(!receiver.dc.frames.some(f => f.data.t === 'recv-ack'));
 });
