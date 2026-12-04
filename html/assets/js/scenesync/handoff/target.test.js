@@ -275,16 +275,32 @@ function createTimersWindow() {
 }
 
 test('token target aborts a hung claim at its overall deadline', async () => {
-  const windowRef = createTimersWindow(); const statuses = []; let signal;
+  const windowRef = createTimersWindow();
+  const statuses = [];
+  let signal;
+  let resolveStarted;
+  const requestStarted = new Promise((resolve) => { resolveStarted = resolve; });
   const session = createHandoffTokenTargetSession({
-    windowRef, locationRef: windowRef.location, maxWaitMs: 1,
+    windowRef, locationRef: windowRef.location,
     bootstrap: { token: 'c'.repeat(64), sessionId, requestId, roomId: null },
-    fetchRef: (_url, init) => { signal = init.signal; return new Promise(() => {}); }, onStatus: (detail) => statuses.push(detail),
+    fetchRef: (_url, init) => {
+      signal = init.signal;
+      resolveStarted();
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    },
+    onStatus: (detail) => statuses.push(detail),
   });
-  await Promise.resolve(); windowRef.fireAll(); await Promise.resolve();
-  assert.equal(signal.aborted, true);
-  assert.equal(statuses.at(-1).state, 'timeout');
-  session.dispose();
+  try {
+    await requestStarted;
+    windowRef.fireAll();
+    await session.ready();
+    assert.equal(signal.aborted, true);
+    assert.equal(statuses.at(-1).state, 'timeout');
+  } finally {
+    session.dispose();
+  }
 });
 
 test('token target disposes during 202 backoff without a timeout status', async () => {
