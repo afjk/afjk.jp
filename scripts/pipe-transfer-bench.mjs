@@ -153,7 +153,8 @@ function instrument(source) {
     `\nwindow.__pipeTest={getFiles:()=>selFiles,getSession:()=>_activeSendSession};
      window.__downloads=0;window.__completedAt=null;
      {const d=triggerDownload;triggerDownload=(b,n)=>{window.__downloads++;d(b,n);};}
-     {const e=_sendEnd;_sendEnd=()=>{window.__completedAt=performance.now();e();};}\n`;
+     {const e=_sendEnd;_sendEnd=()=>{window.__completedAt=performance.now();e();};}
+     window.__ackWaits=0;{const w=waitForAck;waitForAck=(...a)=>{window.__ackWaits++;return w(...a);};}\n`;
 }
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -199,6 +200,9 @@ async function openPair(version, inject) {
   await context.routeWebSocket('**/*', ws => ws.close());
   await context.addInitScript(() => {
     localStorage.setItem('lang', 'en');
+    window.__console = [];
+    for (const level of ['warn', 'error']) { const o = console[level]; console[level] = (...a) => {
+      try { window.__console.push(level + ' ' + a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')); } catch {} o(...a); }; }
     window.QRCode = class { clear() {} };
   });
   const sender = await context.newPage(), receiver = await context.newPage();
@@ -271,6 +275,7 @@ async function runSample(caseId, version, payloads) {
       statusClass: document.querySelector('#send-status').className,
       handshakeMs: window.__pipeTest.getSession()?.handshakeMs ?? null,
       chunkSize: window.__pipeTest.getSession()?.chunkSize ?? null,
+      ackWaits: window.__ackWaits,
     }));
     const receiverInfo = await pair.receiver.evaluate(() => ({
       status: document.querySelector('#recv-status').textContent,
@@ -294,6 +299,8 @@ async function runSample(caseId, version, payloads) {
       saveMs: tSaved - t0,
       mbps: verifiedBytes * 8 / ((tSaved - t0) / 1000) / 1e6,
       handshakeMs: senderInfo.handshakeMs, chunkSize: senderInfo.chunkSize,
+      // 0 means the sender never waited for the receiver's recv-ack (recv-caps not seen).
+      senderAckWaits: senderInfo.ackWaits,
       cpuSec: after.cpu - idle.cpu, idleRss: idle.rss,
       senderStatus: senderInfo.status.trim(), senderOk: /\bok\b/.test(senderInfo.statusClass),
       receiverStatus: receiverInfo.status.trim(), injected: receiverInfo.injected,
@@ -303,6 +310,13 @@ async function runSample(caseId, version, payloads) {
   } catch (e) {
     result.error = String(e?.message || e);
     result.downloads = downloads.length;
+    // Diagnostics only (not used in metrics).
+    for (const [k, p] of [['sender', pair.sender], ['receiver', pair.receiver]])
+      result[k + 'Diag'] = await p.evaluate(() => ({
+        send: document.querySelector('#send-status')?.textContent, recv: document.querySelector('#recv-status')?.textContent,
+        ackWaits: window.__ackWaits,
+        console: window.__console || []})).catch(err => String(err));
+    result.relayWaiting = [...waiting.keys()];
   } finally {
     sampling = false; await sampler;
     result.peakRssDelta = peakRss - idle.rss;
@@ -354,6 +368,7 @@ try {
       const okRows = rows.filter(r => r.ok);
       return [v, {success: `${okRows.length}/${rows.length}`, senderReportedOk: rows.filter(r => r.senderOk).length,
         fellBack: rows.filter(r => r.fellBack).length,
+        senderSkippedAck: rows.filter(r => r.senderAckWaits === 0 || r.senderDiag?.ackWaits === 0).length,
         mbps: stats(okRows.map(r => r.mbps)), saveMs: stats(okRows.map(r => r.saveMs)),
         handshakeMs: stats(okRows.map(r => r.handshakeMs).filter(x => x != null)),
         peakRssMiB: stats(rows.map(r => r.peakRssDelta / MiB)), cpuSec: stats(okRows.map(r => r.cpuSec))}];

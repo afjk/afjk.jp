@@ -2990,6 +2990,20 @@ async function initSendRtcSession(path) {
   }
   _sendPC = pc;
   const session = { kind: 'send', ac, pc, dc, startedAt: performance.now(), chunkSize: 0 };
+  // Learn whether the receiver acks the final frame (recv-caps, sent as soon as
+  // its channel opens) and whether it rejected data (recv-nack). Listen before
+  // the channel can open: attaching after awaiting `open` sometimes missed the
+  // caps frame, and the sender then reported success without waiting for the
+  // receiver's verdict (#574).
+  session.peerAcks = false;
+  session.peerNack = false;
+  dc.addEventListener('message', e => {
+    if (typeof e.data !== 'string') return;
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (m.t === 'recv-caps' && m.ack) session.peerAcks = true;
+    else if (m.t === 'recv-nack') session.peerNack = true;
+  });
   try {
     if (!warm) {
       const offer = await pc.createOffer();
@@ -3013,29 +3027,6 @@ async function initSendRtcSession(path) {
     }), DC_TIMEOUT, 'DataChannel timeout');
 
     clearTimeout(timer);
-    // Learn whether the receiver acks the final frame (recv-caps, sent right
-    // after the channel opens). Attached before any message event can fire —
-    // this same task attaches it ahead of the first queued macrotask.
-    session.peerAcks = false;
-    const onCaps = e => {
-      if (typeof e.data !== 'string') return;
-      try {
-        const m = JSON.parse(e.data);
-        if (m.t === 'recv-caps' && m.ack) {
-          session.peerAcks = true;
-          dc.removeEventListener('message', onCaps);
-        }
-      } catch {}
-    };
-    dc.addEventListener('message', onCaps);
-    // The receiver reports failed size/hash verification with recv-nack. Track it
-    // for the whole session so a mid-queue rejection stops the send immediately
-    // (and the caller falls back to HTTP) instead of waiting for ACK_TIMEOUT.
-    session.peerNack = false;
-    dc.addEventListener('message', e => {
-      if (typeof e.data !== 'string' || !e.data.includes('recv-nack')) return;
-      try { if (JSON.parse(e.data).t === 'recv-nack') session.peerNack = true; } catch {}
-    });
     const cfg = resolveChunking(pc);
     dc.bufferedAmountLowThreshold = cfg.flowLow;
     Object.assign(session, cfg);
