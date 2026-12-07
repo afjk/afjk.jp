@@ -1,15 +1,26 @@
 # Scene Sync Scene Clock
 
-Host-controlled global time system for Loomlet behaviors.
+Scene time for Loomlet behaviors and playback.
 
 ## Overview
 
-**Scene Clock** is a host-owned, local-only time control system that complements the existing per-object selection-based time model.
+Scene Clock complements the per-object runtime clock. In Player UI, choose the
+mode based on who should see the same timeline:
 
-- **Host-owned**: only the local Scene Sync host can control time
-- **Local-only**: time control operations (pause, seek, reset) are never broadcast to the room
-- **Read-only for Loomlet**: behavior graphs can read time state but cannot modify it
-- **Independent**: operates separately from per-object selection-based `t=0` freezing
+| Clock mode | Use it for | What gets shared |
+| --- | --- | --- |
+| Local Preview | Scrubbing or pausing while editing | Nothing about playback time; scene edits still synchronize. |
+| Shared Playback | Watching the same timed scene on multiple devices | The controller's transport operations. Followers calculate time from the room clock. |
+| Room Time | A live scene driven by the current room time | The room time reference; pause and seek are not available. |
+
+For a timed cue, preview and seek locally first. Then have the participating
+browsers select Shared Playback, let one person take control, and use that
+browser to seek, play, or pause. Sharing or restoring the scene does not by
+itself turn Local Preview into synchronized playback. See
+[Player UI Time Control](./player-ui-time-control.md) and the
+[Time Model](./time-model.md) for controller behavior and ObjectAge.
+
+Loomlet graphs can read time state, but cannot modify the transport.
 
 ## Time Models
 
@@ -36,16 +47,17 @@ Used for: GLB animations, per-object Loomlet behavior evaluation
 A global time coordinate independent of selection state:
 
 ```text
-mode = 'host-follow':
-  t = current host-provided time
+local-preview:
+  t = time derived from the current client's local clock
 
-mode = 'local':
-  t = controllable local time (pause, seek, reset, rate)
+shared-playback:
+  t = room time × rate + shared offset (or the paused time)
+
+room-time:
+  t = time derived from the room clock; no player pause/seek
 ```
 
-Controlled by: Scene Clock API (reset, seek, pause, resume, follow host)
-
-Used for: global behavior control, demo/authoring animations
+Used for global behavior control, authoring previews and shared playback.
 
 ## API Reference
 
@@ -64,9 +76,9 @@ getSceneClockStateForLoomlet(now = performance.now())
       t: number,
       delta: number,
       isPaused: boolean,
-      mode: 'host-follow' | 'local',
+      mode: 'local-preview' | 'shared-playback' | 'room-time',
       rate: number,
-      hostNow: number (current host-provided time),
+      hostNow: number (room-time reference),
     }
 ```
 
@@ -74,26 +86,24 @@ getSceneClockStateForLoomlet(now = performance.now())
 
 ```js
 resetSceneClock(now = performance.now())
-  → sets t = 0 in local mode
+  → resets to t = 0 where transport controls are available
 
 seekSceneClock(t, now = performance.now())
   → jumps to time t (seconds)
-  → switches to local mode if needed
-  → does NOT broadcast or rewrite history
+  → stays in the current clock mode; Shared Playback can broadcast the seek
 
 pauseSceneClock(now = performance.now())
   → freezes time.t
   → delta becomes 0
-  → local-only
 
 resumeSceneClock(now = performance.now())
   → resumes from paused time
 
 setSceneClockMode(mode, now = performance.now())
-  → switches mode: 'host-follow' | 'local'
+  → switches mode: 'local-preview' | 'shared-playback' | 'room-time'
 
 followHostClock(now = performance.now())
-  → alias for setSceneClockMode('host-follow')
+  → legacy helper that selects 'room-time'
 ```
 
 ## Loomlet Host Inputs
@@ -108,17 +118,16 @@ inputs['time.delta']     // frame delta for object evaluation
 inputs['time.sceneT']    // Scene Clock global time (same as time.t for normal objects)
 inputs['time.sceneDelta'] // Scene Clock global delta
 inputs['time.isPaused']  // whether Scene Clock is paused
-inputs['time.mode']      // 'host-follow' | 'local'
+inputs['time.mode']      // 'local-preview' | 'shared-playback' | 'room-time'
 inputs['time.rate']      // playback rate multiplier (1.0 = normal)
-inputs['time.hostNow'] // current host-provided time
+inputs['time.hostNow'] // room-time reference
 ```
 
 Inputs are read-only. Behavior graphs cannot modify time controls.
 
 ### Note on Delta
 
-- **local mode**: delta = frame-to-frame time delta with rate applied
-- **host-follow mode**: delta = host time delta since last frame
+- Delta follows the active clock and is zero while paused.
 
 ## Example Loomlet Behavior
 
@@ -166,44 +175,12 @@ When user pauses Scene Clock:
 - `time.t` freezes for all objects
 - All time-dependent behaviors pause
 
-## Local-Only Guarantees
+## Transport Scope
 
-The following operations **never broadcast** and **never rewrite history**:
-
-- `pauseSceneClock()`
-- `resumeSceneClock()`
-- `seekSceneClock(t)`
-- `resetSceneClock()`
-- `setSceneClockMode(mode)`
-
-Each client maintains its own local Scene Clock state. Pausing on one client does not affect other clients.
-
-**Future work** (out of scope for MVP):
-- Shared multiplayer time authority (consensus pause/seek)
-- Broadcasting time state changes
-- Time-based event sourcing and replay
-
-## Design Rationale
-
-### Why two time models?
-
-1. **Selection-based `t=0`** is essential for editing:
-   - User selects object → object "rewinds" to origin
-   - User can adjust initial pose without animation running
-   - Per-object behavior is intuitive for authors
-
-2. **Global Scene Clock** is essential for control and synchronization:
-   - Host needs to pause/rewind entire scene
-   - Demo playback and authoring flows benefit from global time control
-   - Future: distributed time authority for multi-client sync
-
-### Why local-only in MVP?
-
-- Simpler implementation
-- No room history conflicts
-- Supports demo/authoring use cases immediately
-- Clear migration path to future multiplayer time systems
-- Easier testing and debugging
+In Local Preview, play, pause, seek, reset and rate affect only the current
+browser. Shared Playback publishes these operations from the controller.
+It does not stream the controller's local time frame by frame. Room Time
+follows the room reference and disables player transport operations.
 
 ### Why read-only for Loomlet?
 
@@ -217,11 +194,11 @@ Each client maintains its own local Scene Clock state. Pausing on one client doe
 Scene Clock debug panel (`#scene-clock-panel`) provides manual time control:
 
 - **Time display**: current `t` in seconds
-- **Mode badge**: 'host-follow' | 'local'
+- **Mode badge**: active clock mode
 - **Status badge**: 'running' | 'paused'
 - **Reset**: jump to t=0
 - **Pause/Resume**: toggle pause
-- **Follow Host**: return to host-follow mode
+- **Follow Host**: switch to Room Time
 - **Seek input**: jump to arbitrary time
 - **Rate input**: playback speed multiplier
 
@@ -233,7 +210,7 @@ document.getElementById('scene-clock-panel').removeAttribute('hidden')
 
 ## Player Shell
 
-Player Shell is a UI surface for local Scene Clock transport control.
+Player Shell exposes Local Preview, Shared Playback and Room Time.
 
 - URL: `/scenesync/?shell=player`
 - Controls: Play / Pause / Stop / Seek / Rate
