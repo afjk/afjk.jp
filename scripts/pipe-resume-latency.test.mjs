@@ -1,3 +1,4 @@
+import { createStreamHash, receiveStreamHash, hashPrefix } from '../html/assets/js/pipe/stream-hash.js';
 // Protocol regression tests and repeatable synthetic latency benchmark.
 // Runs actual app sender/receiver functions with asynchronous in-memory channels.
 // No browser, signaling server, production service, or network is used.
@@ -41,7 +42,7 @@ function runtime(code, dc, kind, peerAcks = true) {
   const pc = { connectionState: 'connected', close() { this.connectionState = 'closed'; dc.close(); } };
   const session = { dc, pc, ac: new AbortController(), peerAcks, chunkSize: 1024, flowHigh: 8192, flowLow: 4096 };
   const context = vm.createContext({
-    Blob, File, Uint8Array, ArrayBuffer, TextEncoder, crypto: webcrypto, performance, console,
+    createStreamHash, receiveStreamHash, hashPrefix, Blob, File, Uint8Array, ArrayBuffer, TextEncoder, crypto: webcrypto, performance, console,
     setTimeout, clearTimeout,
     initSendRtcSession: async () => session, initRecvRtcSession: async () => session,
     disposeRtcSession: (_s, opts) => { session.disposed = opts; },
@@ -89,11 +90,17 @@ async function transfer(senderCode, receiverCode, sizes, options = {}) {
 const withoutNack = code => code.split('\n').filter(l => !/peerNack|recv-nack/.test(l)).join('\n');
 test('transport core and final ACK remain unchanged apart from file-start observer and recv-nack', () => {
   const sender = withoutNack(definition(source, 'trySendWebRTCFiles'))
+    .replace('      const streamHash = total > HASH_MAX_BYTES ? await createStreamHash() : null;\n', '')
+    .replace(', streamSha256: streamHash ? true : undefined', '')
+    .replace('      if (streamHash && resumeOffset) await hashPrefix(streamHash, file, resumeOffset);\n', '')
+    .replace('        streamHash?.update(new Uint8Array(buf));\n', '')
+    .replace('sendDoneFrame(dc, file, streamHash)', 'sendDoneFrame(dc, file)')
     .replace(', onFileStart)', ')')
     .replace("      if (typeof onFileStart === 'function') onFileStart(i, resumeOffset, total);\n\n", '');
   assert.equal(sender, definition(baseline, 'trySendWebRTCFiles'));
   assert.equal(withoutNack(definition(source, 'waitForAck')), definition(baseline, 'waitForAck'));
-  assert.equal(definition(source, 'sendDoneFrame'), definition(baseline, 'sendDoneFrame'));
+  const legacyDone = definition(source, 'sendDoneFrame').split('  const fileHash =')[1];
+  assert.equal(legacyDone, definition(baseline, 'sendDoneFrame').split('  const fileHash =')[1]);
 });
 for (const [name, senderCode, receiverCode] of [
   ['new/new', source, source], ['old/new', baseline, source],
@@ -209,4 +216,51 @@ for (const [label, mutate] of [
   assert.equal(received.length, 0, 'bad data must not be delivered');
   assert.ok(receiver.dc.frames.some(f => f.data.t === 'recv-nack'));
   assert.ok(!receiver.dc.frames.some(f => f.data.t === 'recv-ack'));
+});
+
+// Lower the test threshold in runtime() to exercise streaming with small fixtures.
+test('large and small frames stay distinct across multi-file and legacy peers', async () => {
+  const size = 1048577;
+  for (const [send, recv] of [[source, source], [source, baseline], [baseline, source]]) {
+    const {sender} = await transfer(send, recv, [size, 256]);
+    const frames = sender.dc.frames.map(f => f.data).filter(f => f.t === 'done');
+    assert.equal(frames[0].sha256, undefined);
+    const expected = await webcrypto.subtle.digest('SHA-256', payloads([size])[0]);
+    assert.equal(frames[0].streamSha256, send === source ? Buffer.from(expected).toString('hex') : undefined);
+    assert.ok(frames[1].sha256);
+    assert.equal(frames[1].streamSha256, undefined);
+  }
+});
+
+test('streaming digest includes resumed prefix and rejects mismatched or missing digest', async () => {
+  const bytes = payloads([1048579])[0];
+  const expected = Buffer.from(await webcrypto.subtle.digest('SHA-256', bytes)).toString('hex');
+  const h = await createStreamHash();
+  await hashPrefix(h, new Blob([bytes]), bytes.length - 1);
+  h.update(bytes.subarray(-1));
+  assert.equal(h.digest('hex'), expected);
+  for (const digest of [expected, undefined, '0'.repeat(64)]) {
+    const rx = receiveStreamHash();
+    rx.update(bytes.buffer);
+    assert.equal(await rx.matches(digest), digest === expected);
+  }
+  const unavailable = receiveStreamHash(async () => { throw Error('unavailable'); });
+  assert.equal(await unavailable.matches(expected), false);
+});
+
+// Check the real receiver's save/ACK decision with a fixed in-memory record.
+test('an unverified large record cannot be delivered or acknowledged', async () => {
+  for (const expected of [undefined, '0'.repeat(64)]) {
+    const {receiver, sender} = pair();
+    const deliveries = [];
+    const result = receiver.context.tryRecvWebRTC('fixture', () => {}, (...v) => deliveries.push(v), () => {});
+    const bytes = new Uint8Array(1048577);
+    sender.dc.send(JSON.stringify({t:'meta', size:bytes.length, name:'fixture', streamSha256:true}));
+    sender.dc.send(bytes.buffer);
+    sender.dc.send(JSON.stringify({t:'done', streamSha256:expected}));
+    assert.equal(await result, false);
+    assert.equal(deliveries.length, 0);
+    assert.ok(receiver.dc.frames.some(f => f.data.t === 'recv-nack' && f.data.reason === 'sha256'));
+    assert.ok(!receiver.dc.frames.some(f => f.data.t === 'recv-ack'));
+  }
 });
