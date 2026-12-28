@@ -1,3 +1,4 @@
+import { createStreamHash, receiveStreamHash, hashPrefix } from './stream-hash.js';
 import { createSpeedReadout, formatTransferSpeed } from './transfer-speed.js';
 import {
   initSwarmModule,
@@ -638,7 +639,13 @@ async function maybeHashBlob(blob) {
 // Send the end-of-file frame, attaching a SHA-256 only when it was cheap to
 // compute (small files). Shared by the single- and multi-file send paths so the
 // frame shape can't drift between them.
-async function sendDoneFrame(dc, blob) {
+async function sendDoneFrame(dc, blob, streamHash) {
+  // Older receivers read sha256 by materializing the entire file. A separate
+  // field preserves their previous size-only path for large transfers.
+  if (streamHash) {
+    dc.send(JSON.stringify({ t: 'done', streamSha256: streamHash.digest('hex') }));
+    return;
+  }
   const fileHash = await maybeHashBlob(blob);
   const doneMsg = { t: 'done' };
   if (fileHash) doneMsg.sha256 = fileHash;
@@ -3111,7 +3118,8 @@ async function trySendWebRTC(body, path, onProgress, onDone, onReady) {
     const mime     = body instanceof Blob ? (body.type || 'application/octet-stream') : 'application/octet-stream';
     const total    = body instanceof Blob ? body.size : payloadLength(body);
 
-    dc.send(JSON.stringify({ t: 'meta', name: filename, mime, size: total }));
+    const streamHash = total > HASH_MAX_BYTES ? await createStreamHash() : null;
+    dc.send(JSON.stringify({ t: 'meta', name: filename, mime, size: total, streamSha256: streamHash ? true : undefined }));
 
     const t0   = performance.now();
     let sent   = 0;
@@ -3130,6 +3138,7 @@ async function trySendWebRTC(body, path, onProgress, onDone, onReady) {
         }
         const size  = Math.min(chunkSize, view.byteLength - offset);
         const chunk = view.subarray(offset, offset + size);
+        streamHash?.update(chunk);
         dc.send(chunk);
         offset += size;
         sent   += size;
@@ -3157,7 +3166,7 @@ async function trySendWebRTC(body, path, onProgress, onDone, onReady) {
       await feed(raw);
     }
 
-    await sendDoneFrame(dc, body);
+    await sendDoneFrame(dc, body, streamHash);
     const elapsed = (performance.now() - t0) / 1000;
     const speed   = sent / elapsed;
     if (session.peerNack) throw new Error('receiver rejected data');
@@ -3208,7 +3217,8 @@ async function trySendWebRTCFiles(fileEntries, onProgress, onFileDone, onAllDone
       const mime  = file.type || 'application/octet-stream';
       const total = file.size;
 
-      dc.send(JSON.stringify({ t: 'meta', name: file.name, mime, size: total, index: i, count: fileEntries.length, resumable: true }));
+      const streamHash = total > HASH_MAX_BYTES ? await createStreamHash() : null;
+      dc.send(JSON.stringify({ t: 'meta', name: file.name, mime, size: total, streamSha256: streamHash ? true : undefined, index: i, count: fileEntries.length, resumable: true }));
 
       // Wait briefly for a resume message from the receiver
       let resumeOffset = 0;
@@ -3240,6 +3250,7 @@ async function trySendWebRTCFiles(fileEntries, onProgress, onFileDone, onAllDone
       // message. Reading via Blob.slice (not Blob.stream) lets us emit full
       // chunkSize messages instead of the ~64 KB segments Blob.stream() yields,
       // cutting message count (and per-message SCTP/JS overhead) ~4× on LAN.
+      if (streamHash && resumeOffset) await hashPrefix(streamHash, file, resumeOffset);
       let pos = resumeOffset;
       const tick = makeProgressThrottle();
       while (pos < total) {
@@ -3256,13 +3267,14 @@ async function trySendWebRTCFiles(fileEntries, onProgress, onFileDone, onAllDone
         }
         const end = Math.min(pos + chunkSize, total);
         const buf = await file.slice(pos, end).arrayBuffer();
+        streamHash?.update(new Uint8Array(buf));
         dc.send(buf);
         totalSent += end - pos;
         pos = end;
         tick(() => onProgress(i, pos, total), pos >= total);
       }
 
-      await sendDoneFrame(dc, file);
+      await sendDoneFrame(dc, file, streamHash);
       onFileDone(i);
     }
 
@@ -3308,7 +3320,7 @@ async function tryRecvWebRTC(path, onStatus, onDone, onProgress, onFileStart) {
     else dc.addEventListener('open', sendCaps, { once: true });
 
     await new Promise((resolve, reject) => {
-      let meta = null, recvd = 0;
+      let meta = null, recvd = 0, streamHash = null;
       let t0 = null, isMulti = false;
       const tick = makeProgressThrottle();
       // Bound memory: fold incoming ArrayBuffers into disk-backed Blobs as we go
@@ -3365,6 +3377,7 @@ async function tryRecvWebRTC(path, onStatus, onDone, onProgress, onFileStart) {
               dc.send(JSON.stringify({ t: 'resume', index: msg.index, offset: recvd }));
             } else {
               resetBuffers();
+              streamHash = msg.streamSha256 === true ? receiveStreamHash() : null;
               // Fresh files have nothing to resume. Reply explicitly so a
               // resumable sender need not wait for its legacy-peer timeout.
               if (msg.resumable) dc.send(JSON.stringify({ t: 'resume', index: msg.index, offset: 0 }));
@@ -3382,9 +3395,13 @@ async function tryRecvWebRTC(path, onStatus, onDone, onProgress, onFileStart) {
             const speed   = elapsed > 0 ? recvd / elapsed : 0;
             const blob    = assembleBlob(meta.mime);
             const file    = meta, fileBytes = recvd, single = !isMulti;
+            const digest = streamHash;
             verified = verified.then(async ok => {
               if (!ok) return false;
-              const bad = await verifyFile(blob, file.size, msg.sha256);
+              if (digest || file.streamSha256 || msg.streamSha256 !== undefined) {
+                if (!digest || !await digest.matches(msg.streamSha256)) return reject_(file.index ?? 0, 'sha256');
+              }
+              const bad = await verifyFile(blob, file.size, digest ? undefined : msg.sha256);
               if (bad) return reject_(file.index ?? 0, bad);
               if (onProgress) tick(() => onProgress(fileBytes, file.size), true); // ensure bar hits 100%
               onDone(t('p2pRecvDone')(fmt(fileBytes), elapsed.toFixed(2), fmt(speed)), blob, file.name);
@@ -3404,6 +3421,7 @@ async function tryRecvWebRTC(path, onStatus, onDone, onProgress, onFileStart) {
           }
         } else {
           if (!t0) t0 = performance.now();
+          streamHash?.update(e.data);
           pending.push(e.data);
           pendingBytes += e.data.byteLength;
           recvd += e.data.byteLength;
