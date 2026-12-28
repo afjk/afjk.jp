@@ -2854,6 +2854,7 @@ function waitForAck(dc, timeoutMs = ACK_TIMEOUT) {
       let msg;
       try { msg = JSON.parse(e.data); } catch { return; }
       if (msg.t === 'recv-ack') { cleanup(); resolve(); }
+      else if (msg.t === 'recv-nack') { cleanup(); reject(new Error('receiver rejected data')); }
     };
     const onClose = err => { cleanup(); reject(err instanceof Error ? err : new Error('DataChannel closed')); };
     timer = setTimeout(() => { cleanup(); reject(new Error('ack timeout')); }, timeoutMs);
@@ -2989,6 +2990,20 @@ async function initSendRtcSession(path) {
   }
   _sendPC = pc;
   const session = { kind: 'send', ac, pc, dc, startedAt: performance.now(), chunkSize: 0 };
+  // Learn whether the receiver acks the final frame (recv-caps, sent as soon as
+  // its channel opens) and whether it rejected data (recv-nack). Listen before
+  // the channel can open: attaching after awaiting `open` sometimes missed the
+  // caps frame, and the sender then reported success without waiting for the
+  // receiver's verdict (#574).
+  session.peerAcks = false;
+  session.peerNack = false;
+  dc.addEventListener('message', e => {
+    if (typeof e.data !== 'string') return;
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (m.t === 'recv-caps' && m.ack) session.peerAcks = true;
+    else if (m.t === 'recv-nack') session.peerNack = true;
+  });
   try {
     if (!warm) {
       const offer = await pc.createOffer();
@@ -3012,21 +3027,6 @@ async function initSendRtcSession(path) {
     }), DC_TIMEOUT, 'DataChannel timeout');
 
     clearTimeout(timer);
-    // Learn whether the receiver acks the final frame (recv-caps, sent right
-    // after the channel opens). Attached before any message event can fire —
-    // this same task attaches it ahead of the first queued macrotask.
-    session.peerAcks = false;
-    const onCaps = e => {
-      if (typeof e.data !== 'string') return;
-      try {
-        const m = JSON.parse(e.data);
-        if (m.t === 'recv-caps' && m.ack) {
-          session.peerAcks = true;
-          dc.removeEventListener('message', onCaps);
-        }
-      } catch {}
-    };
-    dc.addEventListener('message', onCaps);
     const cfg = resolveChunking(pc);
     dc.bufferedAmountLowThreshold = cfg.flowLow;
     Object.assign(session, cfg);
@@ -3160,6 +3160,7 @@ async function trySendWebRTC(body, path, onProgress, onDone, onReady) {
     await sendDoneFrame(dc, body);
     const elapsed = (performance.now() - t0) / 1000;
     const speed   = sent / elapsed;
+    if (session.peerNack) throw new Error('receiver rejected data');
     if (session.peerAcks) await waitForAck(dc);
     onDone(t('p2pSendDone')(fmt(sent), elapsed.toFixed(2), fmt(speed)));
     reportTransfer('p2p', sent, {
@@ -3243,6 +3244,7 @@ async function trySendWebRTCFiles(fileEntries, onProgress, onFileDone, onAllDone
       const tick = makeProgressThrottle();
       while (pos < total) {
         if (pc.connectionState === 'closed' || pc.connectionState === 'failed') throw new Error('cancelled');
+        if (session.peerNack) throw new Error('receiver rejected data');
         if (dc.bufferedAmount > flowHigh) {
           const stallStart = performance.now();
           await waitForBufferDrain(dc, flowHigh, flowLow);
@@ -3266,6 +3268,7 @@ async function trySendWebRTCFiles(fileEntries, onProgress, onFileDone, onAllDone
 
     dc.send(JSON.stringify({ t: 'all-done' }));
     const elapsed = (performance.now() - t0) / 1000;
+    if (session.peerNack) throw new Error('receiver rejected data');
     if (session.peerAcks) await waitForAck(dc);
     onAllDone(totalSent, elapsed);
     reportTransfer('p2p', totalSent, {
@@ -3329,6 +3332,27 @@ async function tryRecvWebRTC(path, onStatus, onDone, onProgress, onFileStart) {
       const fail = err => { clearWatch(); reject(err instanceof Error ? err : new Error('p2p error')); };
       arm();
 
+      // Verification runs asynchronously (hashing), so serialize it: a file is
+      // delivered and the final recv-ack sent only after every earlier file
+      // passed. A failure sends recv-nack and rejects (→ HTTP fallback) instead
+      // of saving bad data as a success.
+      let verified = Promise.resolve(true);
+      const verifyFile = async (blob, expectedSize, expectedHash) => {
+        if (Number.isFinite(expectedSize) && blob.size !== expectedSize) return 'size';
+        if (expectedHash) {
+          let got = null;
+          try { got = await hashBlob(blob); } catch {}
+          if (got !== expectedHash) return 'sha256';
+        }
+        return null;
+      };
+      const reject_ = (index, reason) => {
+        console.warn('[p2p] received data failed verification', { index, reason });
+        try { dc.send(JSON.stringify({ t: 'recv-nack', index, reason })); } catch {}
+        fail(new Error('integrity: ' + reason));
+        return false;
+      };
+
       dc.onmessage = e => {
         arm();
         if (typeof e.data === 'string') {
@@ -3357,23 +3381,26 @@ async function tryRecvWebRTC(path, onStatus, onDone, onProgress, onFileStart) {
             const elapsed = t0 ? (performance.now() - t0) / 1000 : 0;
             const speed   = elapsed > 0 ? recvd / elapsed : 0;
             const blob    = assembleBlob(meta.mime);
-            // Verify integrity if sender provided a hash (small files only)
-            if (msg.sha256) {
-              hashBlob(blob).then(recvHash => {
-                if (recvHash !== msg.sha256) {
-                  console.warn('[p2p] checksum mismatch', { expected: msg.sha256, got: recvHash });
-                }
-              }).catch(() => {});
-            }
-            if (onProgress) tick(() => onProgress(recvd, meta.size), true); // ensure bar hits 100%
-            onDone(t('p2pRecvDone')(fmt(recvd), elapsed.toFixed(2), fmt(speed)), blob, meta.name);
-            if (!isMulti) {
+            const file    = meta, fileBytes = recvd, single = !isMulti;
+            verified = verified.then(async ok => {
+              if (!ok) return false;
+              const bad = await verifyFile(blob, file.size, msg.sha256);
+              if (bad) return reject_(file.index ?? 0, bad);
+              if (onProgress) tick(() => onProgress(fileBytes, file.size), true); // ensure bar hits 100%
+              onDone(t('p2pRecvDone')(fmt(fileBytes), elapsed.toFixed(2), fmt(speed)), blob, file.name);
+              if (single) {
+                try { dc.send(JSON.stringify({ t: 'recv-ack' })); } catch {}
+                done();
+              }
+              return true;
+            });
+          } else if (msg.t === 'all-done') {
+            verified = verified.then(ok => {
+              if (!ok) return false;
               try { dc.send(JSON.stringify({ t: 'recv-ack' })); } catch {}
               done();
-            }
-          } else if (msg.t === 'all-done') {
-            try { dc.send(JSON.stringify({ t: 'recv-ack' })); } catch {}
-            done();
+              return true;
+            });
           }
         } else {
           if (!t0) t0 = performance.now();

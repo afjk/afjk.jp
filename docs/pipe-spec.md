@@ -293,6 +293,19 @@ sequenceDiagram
 
 ack 待ちがタイムアウトした場合、送信側は P2P 失敗として扱い（`trySendWebRTC` / `trySendWebRTCFiles` が `false` を返す）、呼び出し元が piping-server 経由の HTTP フォールバックへ切り替える。これにより受信側がすでに開始している HTTP フォールバック GET と辻褄が合う。
 
+### 受信データの検証（recv-nack）
+
+受信側は各ファイルの `done` を受け取ると、保存（`onDone` → ダウンロード）と `recv-ack` の**前に**次を検証する。
+
+- サイズ: 受信バイト数が `meta.size` と一致すること（常に実施）。
+- SHA-256: `done` に `sha256` が付いていれば一致すること（送信側は `HASH_MAX_BYTES` = 256MiB 以下のファイルにだけ付ける）。
+
+不一致なら `{ t: 'recv-nack', index, reason: 'size' | 'sha256' }` を返し、そのファイルを保存せず P2P 失敗として HTTP フォールバックへ切り替える。送信側は `recv-nack` を受け取ると、送信ループと ack 待ちを中断して P2P 失敗（`false`）を返し、HTTP フォールバックへ切り替える。複数ファイルでは検証を直列に行い、それまでの全ファイルが合格した場合だけ最終の `recv-ack` を返す。
+
+`recv-caps` / `recv-nack` のリスナーは、送信セッションを作った時点（DataChannel が開く前）に登録する。`open` を待ってから登録すると `recv-caps` を取りこぼすことがあり（ベンチマークでは約 2.5%）、送信側が受信側の判定を待たずに成功表示していた。
+
+旧送信側は `recv-nack` を無視して ack を待ち、`ACK_TIMEOUT` 後に HTTP フォールバックする。旧受信側は検証も nack もしない（従来動作）。実測は `docs/pipe-transfer-benchmark.md` と `docs/pipe-bench/` を参照。
+
 ### フロー制御パラメータ
 
 | 定数 | 値 | 説明 |
