@@ -57,6 +57,7 @@ const MiB = 1024 * 1024;
 // transport: 'p2p' (RTCDataChannel) | 'http' (signaling refused → app falls back to relay)
 // inject:    receiver-side fault injection on incoming binary DataChannel messages
 const CASES = {
+  'p2p-32k': {transport: 'p2p', sizes: [8 * MiB], maxMessageSize: 32768},
   'p2p-100m':      {transport: 'p2p', sizes: [100 * MiB]},
   'p2p-1g':        {transport: 'p2p', sizes: [1024 * MiB]},
   'p2p-10g':       {transport: 'p2p', sizes: [10240 * MiB]},
@@ -149,6 +150,7 @@ function instrument(source) {
   assert.ok(source.includes(relay) && source.includes(ice), 'app.js hook points changed');
   // Observation only: the transfer protocol, chunking and UI handlers are untouched.
   return source.replace(relay, "const PIPE = location.origin + '/relay';")
+    .replace('session.handshakeMs =', 'window.__handshakeMs = session.handshakeMs =')
     .replace(ice, 'return Promise.resolve([]);') +
     `\nwindow.__pipeTest={getFiles:()=>selFiles,getSession:()=>_activeSendSession};
      window.__downloads=0;window.__completedAt=null;
@@ -178,6 +180,21 @@ async function treePids(rootPid) {
 }
 async function sampleTree(rootPid) {
   let rss = 0, cpu = 0;
+  if (process.platform === 'darwin') {
+    const rows = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,time='], {encoding:'utf8'})
+      .trim().split('\n').map(row => row.trim().split(/\s+/));
+    const stack = [rootPid];
+    while (stack.length) {
+      const parent = stack.pop();
+      for (const [id, ppid, kb, time] of rows) {
+        if (+ppid !== parent || +id === rootPid) continue;
+        stack.push(+id);
+        rss += +kb * 1024;
+        cpu += time.split(':').reduce((t, n) => t * 60 + Number(n), 0);
+      }
+    }
+    return {rss, cpu};
+  }
   for (const pid of await treePids(rootPid)) {
     if (pid === rootPid) continue; // exclude the harness itself
     try {
@@ -193,7 +210,7 @@ async function sampleTree(rootPid) {
 
 // ── Browser driving ─────────────────────────────────────────────────────────
 let browser;
-async function openPair(version, inject) {
+async function openPair(version, inject, limit) {
   const context = await browser.newContext({acceptDownloads: true, viewport: {width: 1100, height: 900}});
   await context.route('**/*', route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -208,6 +225,27 @@ async function openPair(version, inject) {
   const sender = await context.newPage(), receiver = await context.newPage();
   const errors = [];
   for (const p of [sender, receiver]) p.on('pageerror', e => errors.push(e.message));
+  await sender.addInitScript(limit => {
+    const proto = RTCPeerConnection.prototype;
+    let peer;
+    const remote = proto.setRemoteDescription;
+    const stats = window.__binary = {bytes: 0, max: 0, rejected: 0};
+    proto.setRemoteDescription = function(desc) {
+      peer = this;
+      if (limit && desc.type === 'answer') {
+        desc = {...desc, sdp: desc.sdp.replace(/a=max-message-size:\d+/, 'a=max-message-size:' + limit)};
+      }
+      return remote.call(this, desc);
+    };
+    const send = RTCDataChannel.prototype.send;
+    RTCDataChannel.prototype.send = function(data) {
+      if (typeof data === 'string') return send.call(this, data);
+      stats.limit = peer?.sctp?.maxMessageSize;
+      stats.max = Math.max(stats.max, data.byteLength);
+      try { send.call(this, data); stats.bytes += data.byteLength; }
+      catch (err) { stats.rejected++; stats.error = err.message; throw err; }
+    };
+  }, limit);
   if (inject) await receiver.addInitScript(mode => {
     // Fault injection: alter the 3rd binary message the app receives.
     const desc = Object.getOwnPropertyDescriptor(RTCDataChannel.prototype, 'onmessage');
@@ -238,7 +276,7 @@ const now = () => performance.now();
 async function runSample(caseId, version, payloads) {
   const spec = CASES[caseId];
   currentTransport = spec.transport;
-  const pair = await openPair(version, spec.inject);
+  const pair = await openPair(version, spec.inject, spec.maxMessageSize);
   const pid = process.pid; // browser tree = descendants of this Node process
   const result = {caseId, version, sha: variants[version].sha, ok: false};
   const downloads = [];
@@ -265,7 +303,7 @@ async function runSample(caseId, version, payloads) {
     await pair.sender.locator('#send-btn').click();
     const totalBytes = payloads.reduce((a, p) => a + p.size, 0);
     const timeout = 60000 + totalBytes / (5 * MiB) * 1000; // generous: ≥5 MiB/s
-    await Promise.race([downloadDone, new Promise((_, rej) => setTimeout(() => rej(new Error('download timeout')), timeout))]);
+    await Promise.race([downloadDone, new Promise((_, rej) => setTimeout(() => rej(new Error('download timeout')), timeout).unref())]);
     const tSaved = Math.max(...downloads.map(d => d.doneAt));
     // Sender completion (P2P: after receiver ack when supported; HTTP: upload done).
     await pair.sender.waitForFunction(() => document.querySelector('#send-status').classList.contains('ok') || window.__completedAt,
@@ -273,7 +311,7 @@ async function runSample(caseId, version, payloads) {
     const senderInfo = await pair.sender.evaluate(() => ({
       status: document.querySelector('#send-status').textContent,
       statusClass: document.querySelector('#send-status').className,
-      handshakeMs: window.__pipeTest.getSession()?.handshakeMs ?? null,
+      handshakeMs: window.__handshakeMs ?? null,
       chunkSize: window.__pipeTest.getSession()?.chunkSize ?? null,
       ackWaits: window.__ackWaits,
     }));
@@ -318,6 +356,8 @@ async function runSample(caseId, version, payloads) {
         console: window.__console || []})).catch(err => String(err));
     result.relayWaiting = [...waiting.keys()];
   } finally {
+    result.binary = await pair.sender.evaluate(() => window.__binary);
+    result.relayBytes = relayStats.bytes - relayStats.bytesAtStart;
     sampling = false; await sampler;
     result.peakRssDelta = peakRss - idle.rss;
     result.pageErrors = pair.errors;
@@ -356,6 +396,7 @@ try {
       for (const version of s % 2 ? ['B', 'A'] : ['A', 'B']) {
         relayStats.bytesAtStart = relayStats.bytes;
         const r = await runSample(caseId, version, payloads);
+        if (spec.maxMessageSize) assert.equal(r.binary.limit, spec.maxMessageSize);
         r.sample = s;
         report.raw.push(r);
         console.log('SAMPLE', JSON.stringify({caseId, version, s, ok: r.ok, mbps: r.mbps?.toFixed(1), saveMs: r.saveMs?.toFixed(0),

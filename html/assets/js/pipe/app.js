@@ -2785,7 +2785,8 @@ function resolveChunking(pc) {
   else if (CHUNK_PROFILE === 'firefox') target = 128 * 1024;
   else if (CHUNK_PROFILE === 'chromium') target = 512 * 1024;
   const limit  = Number.isFinite(rawMax) && rawMax > 0 ? Math.min(rawMax, target) : target;
-  const chunk  = Math.max(MIN_CHUNK_SZ, Math.min(limit, MAX_CHUNK_SZ));
+  // MIN_CHUNK_SZ only limits adaptive shrinking. A peer may require smaller messages.
+  const chunk  = Math.min(limit, MAX_CHUNK_SZ);
   return { chunkSize: chunk, ...flowFromChunk(chunk) };
 }
 
