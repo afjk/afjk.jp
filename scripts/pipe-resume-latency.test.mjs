@@ -21,6 +21,27 @@ function definition(code, name) {
   const tail = code.slice(start);
   return tail.slice(0, tail.search(/^\}/m) + 1);
 }
+test('negotiated message limits override the adaptive floor without changing browser caps', () => {
+  const constants = source.slice(source.indexOf('const MAX_CHUNK_SZ'), source.indexOf('const CHUNK_PROFILE'));
+  for (const [profile, cap] of [['safari', 65536], ['firefox', 131072], ['chromium', 262144]]) {
+    const ctx = vm.createContext({ CHUNK_PROFILE: profile });
+    vm.runInContext(constants, ctx);
+    for (const name of ['flowFromChunk', 'resolveChunking', 'shrinkChunk']) {
+      vm.runInContext(definition(source, name), ctx);
+    }
+    for (const limit of [16384, 32768, 65535, 65536, 98304, 524288, Infinity, 0, undefined]) {
+      const session = ctx.resolveChunking({ sctp: { maxMessageSize: limit } });
+      assert.equal(session.chunkSize, Math.min(limit || cap, cap));
+      assert.ok(session.flowLow < session.flowHigh);
+      if (limit < 65536 && limit > 0) {
+        assert.equal(ctx.shrinkChunk(session), false);
+        assert.equal(session.chunkSize, limit);
+      }
+    }
+    assert.equal(ctx.resolveChunking({}).chunkSize, cap);
+  }
+});
+
 class Channel extends EventTarget {
   readyState = 'open'; bufferedAmount = 0; onmessage = null; onerror = null;
   frames = [];
