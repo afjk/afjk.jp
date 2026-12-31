@@ -45,14 +45,47 @@ export function initSwarmModule(ctx) {
   getCurrentLang = ctx.getCurrentLang || (() => ctx.currentLang || 'en');
 }
 
-// ── Swarm catalog storage (metadata only) ─────────────────────────────────────
-const SWARM_IDB_NAME = 'pipe-swarm';
+// Old pipe-swarm rows have no room provenance. Never auto-publish them.
+let roomSession = { key: null };
+
+function setSwarmRoom(key) {
+  if (key && key === roomSession.key) return;
+  // Invalidate asynchronous work even when leaving and rejoining the same room.
+  roomSession = { key };
+  _swarmCatalogAnnouncedForId = null;
+  presenceState.peers.clear();
+  swarmState.entries.clear();
+  swarmState.requestedPeerIds.clear();
+  localCatalog.clear();
+  localSeedInfoHashes.clear();
+  _torrentSeedFiles.clear();
+  _wtApprovedDownloads.clear();
+  _wtCompletedTorrents.clear();
+  _wtPendingFallbacks.clear();
+  _wtPendingSignals.length = 0;
+  for (const { sp } of _wtPendingPeers.values()) sp.destroy();
+  _wtPendingPeers.clear();
+  const oldClient = _wtClient;
+  _wtClient = null;
+  oldClient?.destroy();
+  setCurrentSwarmMagnet(null);
+  hideMagnetInfo();
+  const button = document.getElementById('torrent-btn');
+  if (button) button.disabled = false;
+  const uri = document.getElementById('magnet-uri');
+  if (uri) uri.textContent = '';
+  const copy = document.getElementById('magnet-copy-btn');
+  if (copy) copy.onclick = null;
+  renderSwarmList();
+  if (key) loadLocalSwarmCatalog(roomSession);
+}
+
+const SWARM_IDB_NAME = 'pipe-swarm-rooms';
 const SWARM_IDB_STORE = 'entries';
 const SWARM_IDB_VERSION = 1;
 const SWARM_ENTRY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const SWARM_PRUNE_INTERVAL_MS = 5 * 60 * 1000;   // run every 5 minutes
 let _swarmDb = null;
-let _swarmCatalogLoaded = false;
 let _swarmCatalogAnnouncedForId = null;
 
 function openSwarmDb() {
@@ -62,7 +95,7 @@ function openSwarmDb() {
     req.onupgradeneeded = e => {
       const db = e.target.result;
       if (!db.objectStoreNames.contains(SWARM_IDB_STORE)) {
-        db.createObjectStore(SWARM_IDB_STORE, { keyPath: 'infoHash' });
+        db.createObjectStore(SWARM_IDB_STORE, { keyPath: ['room', 'infoHash'] });
       }
     };
     req.onsuccess = e => { _swarmDb = e.target.result; resolve(_swarmDb); };
@@ -82,12 +115,14 @@ async function swarmIDBPut(entry) {
   } catch {}
 }
 
-async function swarmIDBGetAll() {
+async function swarmIDBGetAll(room) {
   try {
     const db = await openSwarmDb();
     return await new Promise(resolve => {
       const tx = db.transaction(SWARM_IDB_STORE, 'readonly');
-      const req = tx.objectStore(SWARM_IDB_STORE).getAll();
+      // All string infoHashes for exactly this room sort before the array sentinel.
+      const range = IDBKeyRange.bound([room], [room, []], false, true);
+      const req = tx.objectStore(SWARM_IDB_STORE).getAll(range);
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => resolve([]);
     });
@@ -96,13 +131,13 @@ async function swarmIDBGetAll() {
   }
 }
 
-async function swarmIDBGet(infoHash) {
+async function swarmIDBGet(room, infoHash) {
   if (!infoHash) return null;
   try {
     const db = await openSwarmDb();
     return await new Promise(resolve => {
       const tx = db.transaction(SWARM_IDB_STORE, 'readonly');
-      const req = tx.objectStore(SWARM_IDB_STORE).get(infoHash);
+      const req = tx.objectStore(SWARM_IDB_STORE).get([room, infoHash]);
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => resolve(null);
     });
@@ -111,23 +146,22 @@ async function swarmIDBGet(infoHash) {
   }
 }
 
-async function swarmIDBDelete(infoHash) {
+async function swarmIDBDelete(room, infoHash) {
   if (!infoHash) return;
   try {
     const db = await openSwarmDb();
     await new Promise(resolve => {
       const tx = db.transaction(SWARM_IDB_STORE, 'readwrite');
-      const req = tx.objectStore(SWARM_IDB_STORE).delete(infoHash);
+      const req = tx.objectStore(SWARM_IDB_STORE).delete([room, infoHash]);
       req.onsuccess = () => resolve();
       req.onerror = () => resolve();
     });
   } catch {}
 }
 
-async function loadLocalSwarmCatalog() {
-  if (_swarmCatalogLoaded) return;
-  _swarmCatalogLoaded = true;
-  const rows = await swarmIDBGetAll();
+async function loadLocalSwarmCatalog(session) {
+  const rows = await swarmIDBGetAll(session.key);
+  if (session !== roomSession) return;
   rows.forEach(row => {
     if (!row?.infoHash) return;
     localCatalog.set(row.infoHash, row);
@@ -143,6 +177,7 @@ async function loadLocalSwarmCatalog() {
       catalogOnly: true,
     });
   });
+  announceCatalogEntriesOnce();
 }
 
 function serializeSwarmEntry(entry) {
@@ -163,10 +198,10 @@ function serializeSwarmEntry(entry) {
 function announceCatalogEntriesOnce() {
   if (!presenceState.peers.size) return;
   if (_swarmCatalogAnnouncedForId === presenceState.id) return;
-  _swarmCatalogAnnouncedForId = presenceState.id;
   const catalogEntries = Array.from(swarmState.entries.values())
     .filter(e => e.catalogOnly);
   if (!catalogEntries.length) return;
+  _swarmCatalogAnnouncedForId = presenceState.id;
   catalogEntries.forEach(entry => {
     presenceState.peers.forEach((_, peerId) => {
       sendSwarmMessage(peerId, { kind: 'swarm-catalog', entry: serializeSwarmEntry(entry) });
@@ -281,6 +316,7 @@ function removeSwarmEntry(infoHashOrMagnet) {
 }
 
 async function persistLocalArchive(infoHash, magnetURI, fileObjs) {
+  const session = roomSession;
   if (!infoHash || !fileObjs?.length) return;
   try {
     const storedFiles = [];
@@ -308,8 +344,9 @@ async function persistLocalArchive(infoHash, magnetURI, fileObjs) {
         blob
       });
     }
-    if (!storedFiles.length) return;
+    if (!storedFiles.length || !session.key || session !== roomSession) return;
     const payload = {
+      room: session.key,
       infoHash,
       magnetURI,
       fileNames: storedFiles.map(f => f.name),
@@ -325,18 +362,82 @@ async function persistLocalArchive(infoHash, magnetURI, fileObjs) {
   }
 }
 
+// WebTorrent 2.8.5 may retain OPFS file handles that no longer resolve.
+// Keep its normal reads and peer connection; recover only missing chunks.
+const archiveBackedStores = new WeakSet();
+
+function enableArchiveRecovery(torrent, session) {
+  const { store, infoHash, pieceLength, length } = torrent;
+  if (!torrent.done || !session.key || !store?.get || archiveBackedStores.has(store)) return;
+  archiveBackedStores.add(store);
+  const get = store.get.bind(store);
+  const pending = new Map();
+  let archive;
+  const current = entry => session === roomSession && !torrent.destroyed &&
+    entry?.room === session.key && entry.infoHash === infoHash && localCatalog.get(infoHash) === entry;
+
+  async function loadArchive() {
+    const row = await swarmIDBGet(session.key, infoHash);
+    if (row?.room !== session.key || row.infoHash !== infoHash ||
+        row.files?.length !== torrent.files.length ||
+        !row.files.every((f, i) => f.blob instanceof Blob && f.blob.size === torrent.files[i].length)) {
+      return null;
+    }
+    // A piece can straddle files. Slice the composite Blob before reading bytes.
+    const blob = new Blob(row.files.map(f => f.blob));
+    return blob.size === length ? blob : null;
+  }
+
+  async function verifiedPiece(index, entry) {
+    const blob = await (archive ??= loadArchive());
+    if (!blob || !current(entry)) return null;
+    const start = index * pieceLength;
+    const bytes = await blob.slice(start, Math.min(start + pieceLength, length)).arrayBuffer();
+    // WebTorrent v1 stores the expected SHA-1 hex strings in _hashes.
+    const hash = await crypto.subtle.digest('SHA-1', bytes);
+    const hex = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+    return hex === torrent._hashes?.[index] ? new Uint8Array(bytes) : null;
+  }
+
+  store.get = (index, opts, cb) => {
+    if (typeof opts === 'function') { cb = opts; opts = null; }
+    if (!cb) return get(index, opts);
+    return get(index, opts, (error, data) => {
+      if (error?.name !== 'NotFoundError') return cb(error, data);
+      const entry = localCatalog.get(infoHash);
+      if (!current(entry) || !Number.isSafeInteger(index) || index < 0 || !torrent._hashes?.[index]) {
+        return cb(error);
+      }
+      if (!pending.has(index)) {
+        pending.set(index, verifiedPiece(index, entry).finally(() => pending.delete(index)));
+      }
+      pending.get(index).then(piece => {
+        if (!piece || !current(entry)) return cb(error);
+        const offset = opts?.offset ?? 0;
+        const size = opts?.length ?? (piece.length - offset);
+        if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(size) ||
+            size <= 0 || offset + size > piece.length) return cb(error);
+        cb(null, piece.subarray(offset, offset + size));
+      }, () => cb(error));
+    });
+  };
+}
+
 async function seedStoredEntry(infoHash) {
+  const session = roomSession;
   if (!infoHash) return null;
   const existing = findTorrentByInfoHash(infoHash);
   if (existing) return existing;
   let stored = localCatalog.get(infoHash);
   if (!stored) {
-    stored = await swarmIDBGet(infoHash);
+    stored = await swarmIDBGet(session.key, infoHash);
+    if (session !== roomSession) return null;
     if (stored) localCatalog.set(infoHash, stored);
   }
   if (!stored?.files?.length) return null;
   try {
     await loadWebTorrent();
+    if (session !== roomSession) return null;
     const files = stored.files.map(f =>
       new File([f.blob], f.name || 'file', { type: f.type || 'application/octet-stream' })
     );
@@ -369,9 +470,11 @@ async function collectFilesFromTorrent(torrent) {
 }
 
 async function removeLocalArchive(infoHash) {
+  const session = roomSession;
   if (!infoHash) return;
   localCatalog.delete(infoHash);
-  await swarmIDBDelete(infoHash);
+  await swarmIDBDelete(session.key, infoHash);
+  if (session !== roomSession) return;
   const torrent = findTorrentByInfoHash(infoHash);
   if (torrent) {
     try { torrent.destroy(); } catch {}
@@ -472,7 +575,15 @@ function renderSwarmList() {
     dlBtn.className = 'btn btn-ghost';
     dlBtn.textContent = t('swarmDownload');
     if (isCatalogOnly) dlBtn.title = t('swarmCatalogOnly');
+    const session = roomSession;
     dlBtn.onclick = async () => {
+      if (session !== roomSession) return;
+      // On re-entry the room's own archived bytes are sufficient, even offline.
+      const archive = localCatalog.get(infoHash);
+      if (archive?.room === session.key && archive.files?.length) {
+        for (const file of archive.files) triggerDownload(file.blob, file.name);
+        return;
+      }
       const approvalKey = torrentApprovalKey(entry.infoHash, entry.magnetURI);
       approveTorrentDownloadKey(approvalKey);
       const label = swarmEntryLabel(entry);
@@ -497,7 +608,7 @@ function renderSwarmList() {
     rmBtn.type = 'button';
     rmBtn.className = 'btn btn-ghost';
     rmBtn.textContent = t('swarmRemoveLocal');
-    rmBtn.onclick = () => removeLocalArchive(infoHash);
+    rmBtn.onclick = () => { if (session === roomSession) removeLocalArchive(infoHash); };
     rmBtn.style.visibility = ownsLocal ? '' : 'hidden';
     actions.appendChild(rmBtn);
     actions.appendChild(dlBtn);
@@ -693,39 +804,48 @@ function approveTorrentDownloadKey(key) {
 }
 
 async function _wtConnectRoomPeers(torrent, roomPeers) {
+  const session = roomSession;
   await loadSimplePeer().catch(() => {});
+  if (session !== roomSession) return;
   const SP = window.SimplePeer;
   if (!SP) return;
   const iceServers = await fetchIceServers();
+  if (session !== roomSession) return;
   const infoHash = torrent?.infoHash || extractInfoHash(torrent?.magnetURI || '') || '';
   for (const peer of roomPeers) {
     const sp = new SP({ initiator: true, trickle: false, config: { iceServers } });
     const key = infoHash ? `${peer.id}:${infoHash}` : peer.id;
     _wtPendingPeers.set(key, { sp, torrent, infoHash });
     sp.on('signal', offer => {
+      if (session !== roomSession) return;
       const payload = { kind: 'wt-signal', signal: offer, infoHash };
       presenceState.ws?.send(JSON.stringify({ type: 'handoff', targetId: peer.id, payload }));
     });
     sp.on('connect', () => {
+      if (session !== roomSession) return sp.destroy();
       try { torrent.addPeer(sp); } catch (e) { console.warn('[wt] addPeer:', e.message); }
       _wtPendingPeers.delete(key);
     });
-    sp.on('error', e => { console.warn('[wt] sp:', e.message); _wtPendingPeers.delete(key); });
+    sp.on('error', e => { console.warn('[wt] sp:', e.message); if (session === roomSession) _wtPendingPeers.delete(key); });
   }
 }
 
 async function _wtHandleOffer(torrent, fromId, signal) {
+  const session = roomSession;
   const SP = window.SimplePeer;
   if (!SP) return;
   const iceServers = await fetchIceServers();
+  if (session !== roomSession) return;
   const sp = new SP({ initiator: false, trickle: false, config: { iceServers } });
   sp.on('signal', answer => {
+    if (session !== roomSession) return;
     presenceState.ws?.send(JSON.stringify({
       type: 'handoff', targetId: fromId,
       payload: { kind: 'wt-signal', signal: answer, infoHash: torrent?.infoHash || '' },
     }));
   });
   sp.on('connect', () => {
+    if (session !== roomSession) return sp.destroy();
     try { torrent.addPeer(sp); } catch (e) { console.warn('[wt] addPeer:', e.message); }
   });
   sp.on('error', e => console.warn('[wt] sp:', e.message));
@@ -733,7 +853,9 @@ async function _wtHandleOffer(torrent, fromId, signal) {
 }
 
 async function handleWtSignal(fromId, signal, infoHash = '') {
+  const session = roomSession;
   await loadSimplePeer().catch(() => {});
+  if (session !== roomSession) return;
   const key = infoHash ? `${fromId}:${infoHash}` : fromId;
   const pending = _wtPendingPeers.get(key) || _wtPendingPeers.get(fromId);
   if (pending) {
@@ -792,6 +914,7 @@ function updateMagnetStats(torrent) {
 }
 
 async function seedFilesAsTorrent() {
+  const session = roomSession;
   clearTransferSpeed('send');
   const selFiles = getSelFiles();
   if (!selFiles.length) { setStatus('send-status', t('selectFileFirst'), 'err'); return; }
@@ -801,6 +924,7 @@ async function seedFilesAsTorrent() {
 
   try {
     await loadWebTorrent();
+    if (session !== roomSession) return;
   } catch (e) {
     setStatus('send-status', '✗ ' + e.message, 'err');
     if (btn) btn.disabled = false;
@@ -817,12 +941,12 @@ async function seedFilesAsTorrent() {
   _torrentSeedFiles.clear();
 
   client.seed(files, torrent => {
+    if (session !== roomSession) { torrent.destroy(); return; }
     torrent.on('warning', w => console.info('[wt] warning:', w?.message || w));
     torrent.on('error', e => console.warn('[wt] torrent error:', e?.message || e));
     _torrentSeedFiles.set(torrent.infoHash, files);
-    torrent.once('ready', () => {
-      persistLocalArchive(torrent.infoHash, torrent.magnetURI, files);
-    });
+    // The seed callback already has the final infoHash and magnet.
+    persistLocalArchive(torrent.infoHash, torrent.magnetURI, files);
 
     const magnetURI = torrent.magnetURI;
     showMagnetInfo(magnetURI);
@@ -861,7 +985,9 @@ async function seedFilesAsTorrent() {
 
 function stopSeeding() {
   if (_wtClient) {
-    _wtClient.destroy(() => { _wtClient = null; });
+    const client = _wtClient;
+    _wtClient = null;
+    client.destroy();
   }
   _torrentSeedFiles.clear();
   unregisterAllLocalSeeders();
@@ -870,6 +996,7 @@ function stopSeeding() {
 }
 
 async function receiveTorrent(magnetURI, sender, senderId = null, opts = {}) {
+  const session = roomSession;
   clearTransferSpeed('receive');
   logSwarm('receiveTorrent start', { magnetURI, sender });
   switchTab('receive');
@@ -881,6 +1008,7 @@ async function receiveTorrent(magnetURI, sender, senderId = null, opts = {}) {
 
   try {
     await loadWebTorrent();
+    if (session !== roomSession) return;
   } catch (e) {
     setStatus('recv-status', '✗ ' + e.message, 'err');
     return;
@@ -941,6 +1069,7 @@ async function receiveTorrent(magnetURI, sender, senderId = null, opts = {}) {
 
   {
     const _fallbackTimer = setTimeout(() => {
+      if (session !== roomSession) return;
       if (torrent.done || torrent.destroyed || torrent.numPeers > 0) return;
       const basePath = Math.random().toString(36).slice(2, 10);
       const fallbackPayload = { kind: 'torrent-piping-request', infoHash: torrent.infoHash, basePath };
@@ -970,6 +1099,7 @@ async function receiveTorrent(magnetURI, sender, senderId = null, opts = {}) {
   });
 
   torrent.on('done', () => {
+    if (session !== roomSession) return;
     document.getElementById('recv-prog-bar').style.width = '100%';
     setStatus('recv-status', t('torrentDone'), 'ok');
     logSwarm('torrent done', torrent.infoHash);
@@ -986,6 +1116,7 @@ async function receiveTorrent(magnetURI, sender, senderId = null, opts = {}) {
     registerLocalSeederInfoHash(torrent.infoHash || extractInfoHash(magnetURI));
     reportTransfer('torrent', torrent.length || 0);
     collectFilesFromTorrent(torrent).then(files => {
+      if (session !== roomSession) return;
       if (files.length) {
         persistLocalArchive(torrent.infoHash || extractInfoHash(magnetURI), magnetURI, files);
       }
@@ -1048,6 +1179,7 @@ function startFallbackDownload(payload) {
 }
 
 async function handleSwarmHandoff(msg) {
+  const session = roomSession;
   const payload = msg.payload || {};
   const sender = msg.from?.nickname || t('stranger');
 
@@ -1075,12 +1207,14 @@ async function handleSwarmHandoff(msg) {
     logSwarm('swarm-join received', { requesterId, infoHash: requestedInfoHash });
     try {
       await loadWebTorrent();
+      if (session !== roomSession) return true;
       const client = getWtClient();
       let torrent = requestedInfoHash
         ? findTorrentByInfoHash(requestedInfoHash)
         : (client.get(payload.magnetURI) || client.torrents.find(t => t.magnetURI === payload.magnetURI));
       if (!torrent && requestedInfoHash) {
         torrent = await seedStoredEntry(requestedInfoHash);
+        if (session !== roomSession) return true;
         if (torrent) {
           const entry = findSwarmEntryByInfoHash(requestedInfoHash);
           if (entry) {
@@ -1094,6 +1228,7 @@ async function handleSwarmHandoff(msg) {
       }
       if (!torrent) return true;
       const peer = presenceState.peers.get(requesterId) || { id: requesterId };
+      enableArchiveRecovery(torrent, session);
       _wtConnectRoomPeers(torrent, [peer]);
     } catch {}
     return true;
@@ -1124,11 +1259,8 @@ async function handleSwarmHandoff(msg) {
       entry.catalogOnly = false;
       renderSwarmList();
     }
-    const torrent = findTorrentByInfoHash(hash);
-    if (torrent && !torrent.destroyed) {
-      const peer = presenceState.peers.get(seederId) || { id: seederId };
-      _wtConnectRoomPeers(torrent, [peer]);
-    }
+    // swarm-join already asks the seeder to initiate. Starting a second
+    // connection here can make both peers answer the same negotiation.
     return true;
   }
   if (payload.kind === 'torrent') {
@@ -1193,7 +1325,7 @@ setInterval(() => {
 }, SWARM_PRUNE_INTERVAL_MS);
 
 export {
-  loadLocalSwarmCatalog,
+  setSwarmRoom,
   announceCatalogEntriesOnce,
   requestSwarmSyncFromPeers,
   pruneSwarmEntries,

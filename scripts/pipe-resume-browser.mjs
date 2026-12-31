@@ -12,6 +12,8 @@ const output = path.resolve(process.env.PIPE_BROWSER_OUTPUT || path.join(root, '
 await mkdir(output, {recursive:true});
 const baselineRef='96ff46795f2e396bd51d8f20e80a93d079d560d4';
 const baseline=execFileSync('git',['show',`${baselineRef}:html/assets/js/pipe/app.js`],{cwd:root,encoding:'utf8'});
+// Keep each app paired with its own swarm module, even in mixed-version tests.
+const baselineSwarm=execFileSync('git',['show',`${baselineRef}:html/assets/js/pipe/swarm.js`],{cwd:root});
 const patched=await readFile(path.join(root,'html/assets/js/pipe/app.js'),'utf8');
 const repetitions=Number(process.env.PIPE_BROWSER_SAMPLES||5);
 assert.ok(Number.isInteger(repetitions)&&repetitions>=1&&repetitions<=10);
@@ -43,9 +45,12 @@ const server=createServer(async(req,res)=>{
     const file=path.resolve(root,'html','.'+relative);
     if(!file.startsWith(path.join(root,'html')+path.sep)){res.writeHead(403).end();return;}
     let data=await readFile(file);
+    if(relative==='/assets/js/pipe/swarm.js' && url.searchParams.get('fixture')==='baseline') data=baselineSwarm;
     if(relative==='/assets/js/pipe/app.js') {
       const version=new URL(req.headers.referer).searchParams.get('version');
-      data=version==='baseline'?baseline:patched;
+      data=version==='baseline'
+        ? baseline.replace("from './swarm.js'", "from './swarm.js?fixture=baseline'")
+        : patched;
       const relay="const PIPE        = 'https://pipe.afjk.jp';", ice='return iceConfigService.fetchServers();';
       assert.ok(data.includes(relay)&&data.includes(ice));
       data=data.replace(relay,"const PIPE = location.origin + '/relay';").replace(ice,'return Promise.resolve([]);');

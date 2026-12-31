@@ -471,6 +471,7 @@ presence 経由（handoff）で届いたファイル・テキストの受信時�
 | `lang` | localStorage | 言語設定（`ja` / `en`）|
 | `pipe.textHistory` | localStorage | テキスト受信履歴（最大50件、各レコードに `text` / `ts` / `sender` を保存）|
 | `pipe-pairing` DB | IndexedDB | ピン留めデバイス情報 |
+| `pipe-swarm-rooms` DB | IndexedDB | ルーム単位の保持ファイルとメタデータ |
 
 ---
 
@@ -685,19 +686,21 @@ sequenceDiagram
 | `swarm-join` | ダウンロード開始者 → シーダー | SimplePeer 接続を要求 |
 | `swarm-seeder` | シーダー → ルーム全員 | シード状態の変化を通知 |
 | `swarm-who-seeds` | ブロードキャスト | 特定 infoHash をシードしているピアを問い合わせ |
-| `swarm-i-seed` | 応答者 → 問い合わせ者 | 「自分がシードしている」の応答 |
+| `swarm-i-seed` | 応答者 → 問い合わせ者 | 保持を通知し、一覧のみ更新する。接続は開始しない |
 | `torrent-piping-request` | ダウンロード側 → シーダー | P2P ピアが見つからない場合の HTTP フォールバック要求 |
 | `torrent-piping-ready` | シーダー → ダウンロード側 | HTTP フォールバック準備完了・パス通知 |
 
 #### 動作仕様
 
 - 新規参加者は入室直後に全ピアへ `swarm-request` を送信。最初に応答したピアが `swarm-sync` で一覧を返す
-- ダウンロードボタン押下時に `swarm-join` を送ってシーダーに SimplePeer 接続を要求し、`wt-signal` 経由でピア接続を確立
+- ダウンロード時は現在のルームに保存したコピーがあればそこから直接保存する。コピーがないときは `swarm-join` を送ってシーダーに SimplePeer 接続を要求する。各シーダーが接続を開始し、取得側が `wt-signal` で応答する。同じ相手への逆向きの接続開始を避ける
 - P2P ピアが 30 秒以内に見つからない場合は `torrent-piping-request` → `torrent-piping-ready` の交換を経て piping-server HTTP フォールバックでダウンロードする
 - 送信者がルームを離れたらそのエントリは削除（`swarm-seeder` で追跡）
-- ブラウザは `pipe-swarm` IndexedDB に infoHash ごとのファイル Blob を保存し（メタデータ + 実データ）、同じ infoHash は重複登録しない
-- カタログエントリは 24 時間（`SWARM_ENTRY_TTL_MS`）で自動削除され、5 分ごとにパージが走る
-- ルーム参加時、保持している infoHash を `swarm-catalog` でルームへ共有。必要に応じてローカル Blob から自動的に `client.seed()` し直してシーダーとして復帰する
+- ブラウザは IndexedDB の `pipe-swarm-rooms` に `[room, infoHash]` をキーとしてファイルとメタデータを保持する。`room` は接続先の origin、パス、presence サーバーが welcome で確定したルーム ID の組み合わせ。既存の `pipe-swarm` は保存元が不明なため自動移行・自動共有・削除しない。
+- 退出時は配布を停止し、一覧・承認・接続状態を破棄する。前のルームの非同期処理が後で完了しても、新しいルームには登録しない。再入室時に該当ルームの保存分だけを読み込む。
+- 「ローカルコピーを削除」は現在のルームの自端末のコピーだけを削除する。他ルームで明示的に共有した同一ファイルや、他端末が保存済みのコピーは残る。
+- 配布中でないメモリ上の一覧エントリは 24 時間経過後、5 分ごとのチェックで除外する。IndexedDB のコピーはこの処理では削除しない。
+- ルーム参加時、そのルームで保持している infoHash だけを `swarm-catalog` でルームへ共有。必要に応じてローカル Blob から自動的に `client.seed()` し直してシーダーとして復帰する
 - presence-server 側には保存しない
 
 ### 実装上の注意点
