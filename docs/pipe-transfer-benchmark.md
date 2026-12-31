@@ -31,6 +31,18 @@ pipe app UI, comparing two `app.js` variants under identical conditions.
 | peak RSS Δ | peak RSS of the whole browser process tree minus idle, sampled every 250 ms |
 | CPU s | utime+stime of the browser process tree during the sample |
 
+## Constrained SCTP case
+
+Use `BENCH_CASES=p2p-32k,p2p-100m,http-100m` to compare an 8 MiB
+transfer with a 32 KiB limit against ordinary P2P and forced HTTP controls.
+The sender receives an SDP answer with a reduced max-message-size. The harness
+checks the native SCTP limit. Inspect `fellBack` alongside `ok` because an HTTP
+recovery can still save a valid download. In each raw row, `binary.max` is
+the largest attempted binary message, `binary.bytes` counts bytes accepted
+by send(), and `relayBytes` excludes signaling. These counters cannot measure
+SCTP retransmissions or confirm delivery of queued bytes. macOS uses ps for
+process-tree samples. Short samples may miss RSS peaks and exited processes.
+
 ## Run
 
 ```bash
@@ -43,7 +55,7 @@ node scripts/pipe-transfer-bench.mjs
 
 Raw results of each step are kept in `docs/pipe-bench/`.
 
-## Limits of this environment
+## Limits of the initial Linux baseline
 
 Single Linux host (4 vCPU, 15.7 GiB), Chromium only, loopback only. Not
 measured here: macOS / Windows / iPhone, Safari / Firefox, real LAN / Internet
