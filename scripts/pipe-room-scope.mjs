@@ -35,7 +35,7 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const browser = await chromium.launch({ headless: true, chromiumSandbox: true });
 const errors = [];
 
-async function open(room, observe = false) {
+async function open(room, { observe = false, signals } = {}) {
   const page = await browser.newPage({ acceptDownloads: true });
   page.setDefaultTimeout(12000);
   page.on('pageerror', e => errors.push(e.message));
@@ -49,6 +49,17 @@ async function open(room, observe = false) {
       constructor(config) { super({ ...config, iceServers: [] }); }
     };
   });
+  if (signals) {
+    page.on('websocket', socket => {
+      for (const event of ['framereceived', 'framesent']) {
+        socket.on(event, ({ payload }) => {
+          const msg = JSON.parse(payload).payload;
+          if (msg?.kind === 'wt-signal') signals.push([event, msg.signal.type]);
+          if (msg?.kind?.startsWith('torrent-piping-')) errors.push('Unexpected relay request');
+        });
+      }
+    });
+  }
   if (observe) {
     page.on('download', () => errors.push('Unexpected download in other room'));
     page.on('websocket', socket => socket.on('framereceived', ({ payload }) => {
@@ -75,16 +86,33 @@ async function share(page) {
 }
 async function save(page) {
   await page.locator('[data-tab="receive"]').click();
-  const saved = page.waitForEvent('download');
-  await page.locator('.swarm-item').getByRole('button', { name: 'Download', exact: true }).click();
-  const data = await readFile(await (await saved).path());
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('.swarm-item').getByRole('button', { name: 'Download', exact: true }).click(),
+  ]);
+  const data = await readFile(await download.path());
+  assert.equal(data.length, file.buffer.length);
   assert.equal(digest(data), digest(file.buffer));
+}
+
+// Each new browser context starts with empty storage. There is just one
+// holder in the room and external requests are blocked.
+async function checkLateDownload() {
+  const signals = [];
+  const newcomer = await open(first, { signals });
+  try {
+    await newcomer.locator('.swarm-item-name').filter({ hasText: file.name }).waitFor({ state: 'attached' });
+    await save(newcomer);
+    assert.deepEqual(signals, [['framereceived', 'offer'], ['framesent', 'answer']]);
+  } finally {
+    await newcomer.context().close();
+  }
 }
 
 try {
   const sender = await open(first);
   const holder = await open(first);
-  const observer = await open(other, true);
+  const observer = await open(other, { observe: true });
   await sender.locator('.peer-card').first().waitFor({ state: 'attached' });
   await share(sender);
   await holder.locator('.swarm-item.local-active').waitFor({ state: 'attached' });
@@ -98,6 +126,9 @@ try {
     return new Promise(resolve => { req.onsuccess = () => resolve(req.result === 1); });
   });
   await sender.context().close();
+  await holder.locator('.peer-card').first().waitFor({ state: 'detached' });
+  await checkLateDownload();
+  await holder.locator('.peer-card').first().waitFor({ state: 'detached' });
   await move(holder, other);
   await observer.locator('.peer-card').first().waitFor({ state: 'attached' });
   await holder.reload();
@@ -126,8 +157,11 @@ try {
   await holder.reload();
   await holder.locator('.swarm-item.local-catalog').waitFor({ state: 'attached' });
   await save(holder);
+  await peer.context().close();
+  await holder.locator('.peer-card').first().waitFor({ state: 'detached' });
+  await checkLateDownload();
   assert.deepEqual(errors, []);
-  console.log('PASS: room isolation, scoped deletion, catalog restoration and download SHA-256');
+  console.log('PASS: room isolation, scoped deletion, catalog restoration, single offer/answer and verified late downloads');
 } finally {
   await browser.close();
   await presence.stop();

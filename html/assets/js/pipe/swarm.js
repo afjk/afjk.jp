@@ -1197,11 +1197,8 @@ async function handleSwarmHandoff(msg) {
       entry.catalogOnly = false;
       renderSwarmList();
     }
-    const torrent = findTorrentByInfoHash(hash);
-    if (torrent && !torrent.destroyed) {
-      const peer = presenceState.peers.get(seederId) || { id: seederId };
-      _wtConnectRoomPeers(torrent, [peer]);
-    }
+    // swarm-join already asks the seeder to initiate. Starting a second
+    // connection here can make both peers answer the same negotiation.
     return true;
   }
   if (payload.kind === 'torrent') {

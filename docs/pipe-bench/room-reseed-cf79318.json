@@ -1,0 +1,1243 @@
+{
+  "parent": "cf7931895887470986a8ae4937eaa5a3f5880b81",
+  "swarmJs": {
+    "base": "c33de2da2145f9f00d5276e422bc26aae1b159c31feef3d327f9c097e094b067",
+    "fix": "e2696f1ca0ece0e8202bbc5fc4d53304c41cb8b903cc7134a108f62ebc7d6f59"
+  },
+  "env": {
+    "host": "Darwin 27.2.0 arm64",
+    "cpus": 12,
+    "cpuModel": "Apple M4 Pro",
+    "memGiB": 48,
+    "node": "v22.23.2",
+    "browser": "Chromium 148.0.7778.96"
+  },
+  "conditions": [
+    "All trials local. One randomly generated 1 MiB file per pair. Separate Chromium processes, isolated storage, host ICE, no external requests. A shares through /pipe/ and exits after B stores matching bytes in IndexedDB. C joins with an empty archive after A disappears. C clicks Download about 1 s after joining. Timeout 38 s.",
+    "liveAB keeps B connected. rejoinAB makes B leave then reopen the room URL in the same profile. Both alternate order in five pairs. restart closes and reopens the B process with the same temporary profile. Mixed swaps just the holder and receiver swarm.js versions (A follows B).",
+    "Success requires verified saved download, one offer from B and one answer from C, data channel traffic and no HTTP request for the file. Times are click start to download on disk before offline hash comparison. Counts of HTTP requests describe attempts only. No measurement of SCTP retransmissions.",
+    "Run node scripts/pipe-room-scope.mjs with Playwright and the presence-server dependencies for the related regression. 30 runs include both initial late join and restored archive, other-room isolation and deletion.",
+    "Other suites ran concurrently. Timing is descriptive only. Control transfers use the standard direct and forced local HTTP 100 MiB cases, five per version."
+  ],
+  "runs": {
+    "liveAB": [
+      {
+        "i": 0,
+        "variant": "base",
+        "sha256": "713b51c73e75d7911bfdb97116c39cde321ea5a613602bfe1d5d63f94783ac93",
+        "holderSha256": "713b51c73e75d7911bfdb97116c39cde321ea5a613602bfe1d5d63f94783ac93",
+        "receiverSha256": null,
+        "holderSeedMs": 824,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "B>C offer",
+          "C>B answer",
+          "C>B answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "B",
+            "[wt] sp: Connection failed."
+          ]
+        ],
+        "failure": "C download timeout"
+      },
+      {
+        "i": 0,
+        "variant": "fix",
+        "sha256": "713b51c73e75d7911bfdb97116c39cde321ea5a613602bfe1d5d63f94783ac93",
+        "holderSha256": "713b51c73e75d7911bfdb97116c39cde321ea5a613602bfe1d5d63f94783ac93",
+        "receiverSha256": "713b51c73e75d7911bfdb97116c39cde321ea5a613602bfe1d5d63f94783ac93",
+        "holderSeedMs": 824,
+        "saveMs": 364,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      },
+      {
+        "i": 1,
+        "variant": "fix",
+        "sha256": "2408a103a85dcdd20a1f1c6920558b8f07b137a4e219151577736e4b3833584e",
+        "holderSha256": "2408a103a85dcdd20a1f1c6920558b8f07b137a4e219151577736e4b3833584e",
+        "receiverSha256": "2408a103a85dcdd20a1f1c6920558b8f07b137a4e219151577736e4b3833584e",
+        "holderSeedMs": 824,
+        "saveMs": 293,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      },
+      {
+        "i": 1,
+        "variant": "base",
+        "sha256": "2408a103a85dcdd20a1f1c6920558b8f07b137a4e219151577736e4b3833584e",
+        "holderSha256": "2408a103a85dcdd20a1f1c6920558b8f07b137a4e219151577736e4b3833584e",
+        "receiverSha256": null,
+        "holderSeedMs": 821,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "B>C offer",
+          "C>B answer",
+          "C>B answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "B",
+            "[wt] sp: Connection failed."
+          ]
+        ],
+        "failure": "C download timeout"
+      },
+      {
+        "i": 2,
+        "variant": "base",
+        "sha256": "8084304bcc79fe6f4d5192c3c9d1e9cafde83a946551ea039ddc9cb02ffa20e9",
+        "holderSha256": "8084304bcc79fe6f4d5192c3c9d1e9cafde83a946551ea039ddc9cb02ffa20e9",
+        "receiverSha256": null,
+        "holderSeedMs": 316,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "B>C offer",
+          "C>B answer",
+          "C>B answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "B",
+            "[wt] sp: Connection failed."
+          ]
+        ],
+        "failure": "C download timeout"
+      },
+      {
+        "i": 2,
+        "variant": "fix",
+        "sha256": "8084304bcc79fe6f4d5192c3c9d1e9cafde83a946551ea039ddc9cb02ffa20e9",
+        "holderSha256": "8084304bcc79fe6f4d5192c3c9d1e9cafde83a946551ea039ddc9cb02ffa20e9",
+        "receiverSha256": "8084304bcc79fe6f4d5192c3c9d1e9cafde83a946551ea039ddc9cb02ffa20e9",
+        "holderSeedMs": 815,
+        "saveMs": 279,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      },
+      {
+        "i": 3,
+        "variant": "fix",
+        "sha256": "03ace7eab08c68876c14576f56f9e9a9c05b7dc7f4cb7371be483253a8aa2bf8",
+        "holderSha256": "03ace7eab08c68876c14576f56f9e9a9c05b7dc7f4cb7371be483253a8aa2bf8",
+        "receiverSha256": "03ace7eab08c68876c14576f56f9e9a9c05b7dc7f4cb7371be483253a8aa2bf8",
+        "holderSeedMs": 321,
+        "saveMs": 317,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      },
+      {
+        "i": 3,
+        "variant": "base",
+        "sha256": "03ace7eab08c68876c14576f56f9e9a9c05b7dc7f4cb7371be483253a8aa2bf8",
+        "holderSha256": "03ace7eab08c68876c14576f56f9e9a9c05b7dc7f4cb7371be483253a8aa2bf8",
+        "receiverSha256": null,
+        "holderSeedMs": 323,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "B>C offer",
+          "C>B answer",
+          "C>B answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "B",
+            "[wt] sp: Connection failed."
+          ]
+        ],
+        "failure": "C download timeout"
+      },
+      {
+        "i": 4,
+        "variant": "base",
+        "sha256": "34e335f0f5b58abb4abfa13c4f3e68819ec3f46006592c9794fdaa0f3d58ccb9",
+        "holderSha256": "34e335f0f5b58abb4abfa13c4f3e68819ec3f46006592c9794fdaa0f3d58ccb9",
+        "receiverSha256": null,
+        "holderSeedMs": 823,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "B>C offer",
+          "C>B answer",
+          "C>B answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "B",
+            "[wt] sp: Connection failed."
+          ]
+        ],
+        "failure": "C download timeout"
+      },
+      {
+        "i": 4,
+        "variant": "fix",
+        "sha256": "34e335f0f5b58abb4abfa13c4f3e68819ec3f46006592c9794fdaa0f3d58ccb9",
+        "holderSha256": "34e335f0f5b58abb4abfa13c4f3e68819ec3f46006592c9794fdaa0f3d58ccb9",
+        "receiverSha256": "34e335f0f5b58abb4abfa13c4f3e68819ec3f46006592c9794fdaa0f3d58ccb9",
+        "holderSeedMs": 824,
+        "saveMs": 357,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      }
+    ],
+    "rejoinAB": [
+      {
+        "i": 0,
+        "variant": "base",
+        "sha256": "a64be9d607622aa24bc2bf181131961da9fc30886f83269d33adcaee1cd545a0",
+        "holderSha256": "a64be9d607622aa24bc2bf181131961da9fc30886f83269d33adcaee1cd545a0",
+        "receiverSha256": null,
+        "holderSeedMs": 829,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "C>B offer",
+          "B>C answer",
+          "B>C answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Readable stream closed before ending"
+          ],
+          [
+            "C",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ]
+        ],
+        "failure": "C download timeout"
+      },
+      {
+        "i": 0,
+        "variant": "fix",
+        "sha256": "a64be9d607622aa24bc2bf181131961da9fc30886f83269d33adcaee1cd545a0",
+        "holderSha256": "a64be9d607622aa24bc2bf181131961da9fc30886f83269d33adcaee1cd545a0",
+        "receiverSha256": "a64be9d607622aa24bc2bf181131961da9fc30886f83269d33adcaee1cd545a0",
+        "holderSeedMs": 829,
+        "saveMs": 314,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Readable stream closed before ending"
+          ]
+        ]
+      },
+      {
+        "i": 1,
+        "variant": "fix",
+        "sha256": "79575e9767c4abb3e1c3a1db0de4be3e8ba1e515010a364d8885bd92a97671af",
+        "holderSha256": "79575e9767c4abb3e1c3a1db0de4be3e8ba1e515010a364d8885bd92a97671af",
+        "receiverSha256": "79575e9767c4abb3e1c3a1db0de4be3e8ba1e515010a364d8885bd92a97671af",
+        "holderSeedMs": 323,
+        "saveMs": 316,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Readable stream closed before ending"
+          ]
+        ]
+      },
+      {
+        "i": 1,
+        "variant": "base",
+        "sha256": "79575e9767c4abb3e1c3a1db0de4be3e8ba1e515010a364d8885bd92a97671af",
+        "holderSha256": "79575e9767c4abb3e1c3a1db0de4be3e8ba1e515010a364d8885bd92a97671af",
+        "receiverSha256": null,
+        "holderSeedMs": 318,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "B>C offer",
+          "C>B offer",
+          "C>B answer",
+          "B>C answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Readable stream closed before ending"
+          ],
+          [
+            "C",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "B",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "B",
+            "[wt] sp: Connection failed."
+          ],
+          [
+            "C",
+            "[wt] sp: Connection failed."
+          ]
+        ],
+        "failure": "C download timeout"
+      },
+      {
+        "i": 2,
+        "variant": "base",
+        "sha256": "1b3b4cba89c3b4587c5432739646828e3533ea101239dbeab33cfa1fdf526c1b",
+        "holderSha256": "1b3b4cba89c3b4587c5432739646828e3533ea101239dbeab33cfa1fdf526c1b",
+        "receiverSha256": null,
+        "holderSeedMs": 822,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "C>B offer",
+          "B>C offer",
+          "B>C answer",
+          "C>B answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Readable stream closed before ending"
+          ],
+          [
+            "C",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "B",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "C",
+            "[wt] sp: Connection failed."
+          ],
+          [
+            "B",
+            "[wt] sp: Connection failed."
+          ]
+        ],
+        "failure": "C download timeout"
+      },
+      {
+        "i": 2,
+        "variant": "fix",
+        "sha256": "1b3b4cba89c3b4587c5432739646828e3533ea101239dbeab33cfa1fdf526c1b",
+        "holderSha256": "1b3b4cba89c3b4587c5432739646828e3533ea101239dbeab33cfa1fdf526c1b",
+        "receiverSha256": "1b3b4cba89c3b4587c5432739646828e3533ea101239dbeab33cfa1fdf526c1b",
+        "holderSeedMs": 319,
+        "saveMs": 310,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Readable stream closed before ending"
+          ]
+        ]
+      },
+      {
+        "i": 3,
+        "variant": "fix",
+        "sha256": "4740dc4cc508763678c71964d123de3a06c130f5f1ac3fb08c48f1f9b97e1db3",
+        "holderSha256": "4740dc4cc508763678c71964d123de3a06c130f5f1ac3fb08c48f1f9b97e1db3",
+        "receiverSha256": "4740dc4cc508763678c71964d123de3a06c130f5f1ac3fb08c48f1f9b97e1db3",
+        "holderSeedMs": 818,
+        "saveMs": 355,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Readable stream closed before ending"
+          ]
+        ]
+      },
+      {
+        "i": 3,
+        "variant": "base",
+        "sha256": "4740dc4cc508763678c71964d123de3a06c130f5f1ac3fb08c48f1f9b97e1db3",
+        "holderSha256": "4740dc4cc508763678c71964d123de3a06c130f5f1ac3fb08c48f1f9b97e1db3",
+        "receiverSha256": null,
+        "holderSeedMs": 822,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "B>C offer",
+          "C>B offer",
+          "B>C answer",
+          "C>B answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Readable stream closed before ending"
+          ],
+          [
+            "C",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "B",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "C",
+            "[wt] sp: Connection failed."
+          ],
+          [
+            "B",
+            "[wt] sp: Connection failed."
+          ]
+        ],
+        "failure": "C download timeout"
+      },
+      {
+        "i": 4,
+        "variant": "base",
+        "sha256": "5288fdea92d8065d1945e04f5c4e2b50dea3cd2e96c375b704b5bf69f31e2e4f",
+        "holderSha256": "5288fdea92d8065d1945e04f5c4e2b50dea3cd2e96c375b704b5bf69f31e2e4f",
+        "receiverSha256": null,
+        "holderSeedMs": 822,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "C>B offer",
+          "B>C answer",
+          "B>C answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Readable stream closed before ending"
+          ],
+          [
+            "C",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ]
+        ],
+        "failure": "C download timeout"
+      },
+      {
+        "i": 4,
+        "variant": "fix",
+        "sha256": "5288fdea92d8065d1945e04f5c4e2b50dea3cd2e96c375b704b5bf69f31e2e4f",
+        "holderSha256": "5288fdea92d8065d1945e04f5c4e2b50dea3cd2e96c375b704b5bf69f31e2e4f",
+        "receiverSha256": "5288fdea92d8065d1945e04f5c4e2b50dea3cd2e96c375b704b5bf69f31e2e4f",
+        "holderSeedMs": 325,
+        "saveMs": 316,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Readable stream closed before ending"
+          ]
+        ]
+      }
+    ],
+    "restart": [
+      {
+        "i": 0,
+        "variant": "fix",
+        "sha256": "0f490c8a906f74eb93ed705a83c4f1f3c4163261af0311fff528546c1a12411b",
+        "holderSha256": "0f490c8a906f74eb93ed705a83c4f1f3c4163261af0311fff528546c1a12411b",
+        "receiverSha256": "0f490c8a906f74eb93ed705a83c4f1f3c4163261af0311fff528546c1a12411b",
+        "holderSeedMs": 828,
+        "saveMs": 356,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      },
+      {
+        "i": 1,
+        "variant": "fix",
+        "sha256": "9ff35d942a9e59aed161e4dff24bb4c390d74befe42140f869e00e24c25d6b77",
+        "holderSha256": "9ff35d942a9e59aed161e4dff24bb4c390d74befe42140f869e00e24c25d6b77",
+        "receiverSha256": "9ff35d942a9e59aed161e4dff24bb4c390d74befe42140f869e00e24c25d6b77",
+        "holderSeedMs": 825,
+        "saveMs": 354,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      },
+      {
+        "i": 2,
+        "variant": "fix",
+        "sha256": "8cb3c2f7a68b4995ead55ccce4df2d4bcfd25d69376bf38434886b66bc41b4a3",
+        "holderSha256": "8cb3c2f7a68b4995ead55ccce4df2d4bcfd25d69376bf38434886b66bc41b4a3",
+        "receiverSha256": "8cb3c2f7a68b4995ead55ccce4df2d4bcfd25d69376bf38434886b66bc41b4a3",
+        "holderSeedMs": 829,
+        "saveMs": 409,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      },
+      {
+        "i": 3,
+        "variant": "fix",
+        "sha256": "5d7ddbd14cdf5cf33c3fbff14f588404fa5a38166ead45bbdbc078beff72e4ac",
+        "holderSha256": "5d7ddbd14cdf5cf33c3fbff14f588404fa5a38166ead45bbdbc078beff72e4ac",
+        "receiverSha256": "5d7ddbd14cdf5cf33c3fbff14f588404fa5a38166ead45bbdbc078beff72e4ac",
+        "holderSeedMs": 820,
+        "saveMs": 338,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      },
+      {
+        "i": 4,
+        "variant": "fix",
+        "sha256": "70618a7bd1822eb83755b855a986f8c46d7d1b3587c7c8a3e0eca1059f8b7310",
+        "holderSha256": "70618a7bd1822eb83755b855a986f8c46d7d1b3587c7c8a3e0eca1059f8b7310",
+        "receiverSha256": "70618a7bd1822eb83755b855a986f8c46d7d1b3587c7c8a3e0eca1059f8b7310",
+        "holderSeedMs": 832,
+        "saveMs": 355,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      }
+    ],
+    "mixed": [
+      {
+        "i": 0,
+        "variant": "oldHolder",
+        "sha256": "dd23acb5e03d65ca3a78877f04500c8f037d0fb91aada079889c9a4c312f415b",
+        "holderSha256": "dd23acb5e03d65ca3a78877f04500c8f037d0fb91aada079889c9a4c312f415b",
+        "receiverSha256": "dd23acb5e03d65ca3a78877f04500c8f037d0fb91aada079889c9a4c312f415b",
+        "holderSeedMs": 325,
+        "saveMs": 304,
+        "bytes": 1048576,
+        "signals": [
+          "B>C offer",
+          "C>B answer"
+        ],
+        "httpAttempts": 0,
+        "pass": true,
+        "receiverDataChannelBytes": [
+          1050965
+        ],
+        "warnings": []
+      },
+      {
+        "i": 0,
+        "variant": "oldReceiver",
+        "sha256": "dd23acb5e03d65ca3a78877f04500c8f037d0fb91aada079889c9a4c312f415b",
+        "holderSha256": "dd23acb5e03d65ca3a78877f04500c8f037d0fb91aada079889c9a4c312f415b",
+        "receiverSha256": null,
+        "holderSeedMs": 827,
+        "saveMs": null,
+        "bytes": null,
+        "signals": [
+          "B>C offer",
+          "C>B answer",
+          "C>B answer"
+        ],
+        "httpAttempts": 1,
+        "pass": false,
+        "receiverDataChannelBytes": [],
+        "warnings": [
+          [
+            "B",
+            "[wt] sp: Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Called in wrong state: stable"
+          ],
+          [
+            "B",
+            "[wt] sp: Connection failed."
+          ]
+        ],
+        "failure": "C download timeout"
+      }
+    ]
+  },
+  "controlCases": {
+    "p2p-100m": {
+      "A": {
+        "success": "5/5",
+        "senderReportedOk": 5,
+        "fellBack": 0,
+        "senderSkippedAck": 0,
+        "mbps": {
+          "n": 5,
+          "median": 126.72294285300903,
+          "min": 117.69527803765043,
+          "max": 141.57831276261854,
+          "mean": 130.19364261078644,
+          "sd": 10.271056199199524
+        },
+        "saveMs": {
+          "n": 5,
+          "median": 6619.644250000001,
+          "min": 5925.065665999995,
+          "max": 7127.395541999998,
+          "mean": 6475.324424799999,
+          "sd": 509.96662782579483
+        },
+        "handshakeMs": {
+          "n": 5,
+          "median": 200.19999998807907,
+          "min": 167.5,
+          "max": 218.90000000596046,
+          "mean": 196.8800000011921,
+          "sd": 20.461964718271457
+        },
+        "peakRssMiB": {
+          "n": 5,
+          "median": 631.28125,
+          "min": 524.65625,
+          "max": 735.859375,
+          "mean": 615.55625,
+          "sd": 90.53960591507902
+        },
+        "cpuSec": {
+          "n": 5,
+          "median": 8.650000000000002,
+          "min": 8.009999999999998,
+          "max": 8.76,
+          "mean": 8.430000000000003,
+          "sd": 0.38085430285083904
+        }
+      },
+      "B": {
+        "success": "5/5",
+        "senderReportedOk": 5,
+        "fellBack": 0,
+        "senderSkippedAck": 0,
+        "mbps": {
+          "n": 5,
+          "median": 138.1605785305705,
+          "min": 123.97942065658476,
+          "max": 203.38690339783085,
+          "mean": 149.307424480079,
+          "sd": 31.28927774299729
+        },
+        "saveMs": {
+          "n": 5,
+          "median": 6071.636417,
+          "min": 4124.458291000003,
+          "max": 6766.129375,
+          "mean": 5784.861574800002,
+          "sd": 1000.9079298176837
+        },
+        "handshakeMs": {
+          "n": 5,
+          "median": 182.30000001192093,
+          "min": 174.90000000596046,
+          "max": 207.59999999403954,
+          "mean": 186.82000000476836,
+          "sd": 12.473451803692102
+        },
+        "peakRssMiB": {
+          "n": 5,
+          "median": 623.859375,
+          "min": 502.375,
+          "max": 730.65625,
+          "mean": 601.078125,
+          "sd": 94.06212429846066
+        },
+        "cpuSec": {
+          "n": 5,
+          "median": 8.290000000000001,
+          "min": 7.419999999999995,
+          "max": 8.61,
+          "mean": 8.166,
+          "sd": 0.48376647258775896
+        }
+      }
+    },
+    "http-100m": {
+      "A": {
+        "success": "5/5",
+        "senderReportedOk": 5,
+        "fellBack": 0,
+        "senderSkippedAck": 5,
+        "mbps": {
+          "n": 5,
+          "median": 2539.739108798986,
+          "min": 2432.805111638642,
+          "max": 2572.276694492243,
+          "mean": 2528.0736498662823,
+          "sd": 57.09012863666829
+        },
+        "saveMs": {
+          "n": 5,
+          "median": 330.2940830000007,
+          "min": 326.1160830000008,
+          "max": 344.81216600000334,
+          "mean": 331.95656660000384,
+          "sd": 7.660858536541831
+        },
+        "handshakeMs": null,
+        "peakRssMiB": {
+          "n": 5,
+          "median": 61.234375,
+          "min": 52.265625,
+          "max": 64.109375,
+          "mean": 60.021875,
+          "sd": 4.703794595191206
+        },
+        "cpuSec": {
+          "n": 5,
+          "median": 0.4299999999999926,
+          "min": 0.4000000000000128,
+          "max": 0.44000000000000483,
+          "mean": 0.4240000000000023,
+          "sd": 0.015165750888098444
+        }
+      },
+      "B": {
+        "success": "5/5",
+        "senderReportedOk": 5,
+        "fellBack": 0,
+        "senderSkippedAck": 5,
+        "mbps": {
+          "n": 5,
+          "median": 2469.480756324673,
+          "min": 2388.067641935795,
+          "max": 2568.8180276137036,
+          "mean": 2468.534396149881,
+          "sd": 69.32911549649067
+        },
+        "saveMs": {
+          "n": 5,
+          "median": 339.6911670000118,
+          "min": 326.5551669999986,
+          "max": 351.27179199999955,
+          "mean": 340.0342502000014,
+          "sd": 9.476318011834547
+        },
+        "handshakeMs": null,
+        "peakRssMiB": {
+          "n": 5,
+          "median": 54.015625,
+          "min": 53.015625,
+          "max": 62.25,
+          "mean": 55.89375,
+          "sd": 3.839895806488439
+        },
+        "cpuSec": {
+          "n": 5,
+          "median": 0.4299999999999926,
+          "min": 0.4199999999999946,
+          "max": 0.4399999999999977,
+          "mean": 0.42999999999999544,
+          "sd": 0.007071067811866581
+        }
+      }
+    }
+  },
+  "controlRows": [
+    {
+      "caseId": "p2p-100m",
+      "version": "A",
+      "sample": 0,
+      "verifiedBytes": 104857600,
+      "saveMs": 6713.619416,
+      "mbps": 124.94911433329305,
+      "peakRssDelta": 552288256,
+      "cpuSec": 8.76,
+      "relayBytes": 0,
+      "binary": {
+        "bytes": 104857600,
+        "max": 262144,
+        "rejected": 0,
+        "limit": 262144
+      }
+    },
+    {
+      "caseId": "p2p-100m",
+      "version": "B",
+      "sample": 0,
+      "verifiedBytes": 104857600,
+      "saveMs": 6766.129375,
+      "mbps": 123.97942065658476,
+      "peakRssDelta": 663732224,
+      "cpuSec": 7.979999999999999,
+      "relayBytes": 0,
+      "binary": {
+        "bytes": 104857600,
+        "max": 262144,
+        "rejected": 0,
+        "limit": 262144
+      }
+    },
+    {
+      "caseId": "p2p-100m",
+      "version": "B",
+      "sample": 1,
+      "verifiedBytes": 104857600,
+      "saveMs": 6071.636417,
+      "mbps": 138.1605785305705,
+      "peakRssDelta": 540557312,
+      "cpuSec": 8.290000000000001,
+      "relayBytes": 0,
+      "binary": {
+        "bytes": 104857600,
+        "max": 262144,
+        "rejected": 0,
+        "limit": 262144
+      }
+    },
+    {
+      "caseId": "p2p-100m",
+      "version": "A",
+      "sample": 1,
+      "verifiedBytes": 104857600,
+      "saveMs": 6619.644250000001,
+      "mbps": 126.72294285300903,
+      "peakRssDelta": 771604480,
+      "cpuSec": 8.71,
+      "relayBytes": 0,
+      "binary": {
+        "bytes": 104857600,
+        "max": 262144,
+        "rejected": 0,
+        "limit": 262144
+      }
+    },
+    {
+      "caseId": "p2p-100m",
+      "version": "A",
+      "sample": 2,
+      "verifiedBytes": 104857600,
+      "saveMs": 7127.395541999998,
+      "mbps": 117.69527803765043,
+      "peakRssDelta": 691306496,
+      "cpuSec": 8.650000000000002,
+      "relayBytes": 0,
+      "binary": {
+        "bytes": 104857600,
+        "max": 262144,
+        "rejected": 0,
+        "limit": 262144
+      }
+    },
+    {
+      "caseId": "p2p-100m",
+      "version": "B",
+      "sample": 2,
+      "verifiedBytes": 104857600,
+      "saveMs": 6234.249250000001,
+      "mbps": 134.55682735174565,
+      "peakRssDelta": 654163968,
+      "cpuSec": 8.61,
+      "relayBytes": 0,
+      "binary": {
+        "bytes": 104857600,
+        "max": 262144,
+        "rejected": 0,
+        "limit": 262144
+      }
+    },
+    {
+      "caseId": "p2p-100m",
+      "version": "B",
+      "sample": 3,
+      "verifiedBytes": 104857600,
+      "saveMs": 5727.834541000004,
+      "mbps": 146.45339246366325,
+      "peakRssDelta": 766148608,
+      "cpuSec": 8.530000000000005,
+      "relayBytes": 0,
+      "binary": {
+        "bytes": 104857600,
+        "max": 262144,
+        "rejected": 0,
+        "limit": 262144
+      }
+    },
+    {
+      "caseId": "p2p-100m",
+      "version": "A",
+      "sample": 3,
+      "verifiedBytes": 104857600,
+      "saveMs": 5925.065665999995,
+      "mbps": 141.57831276261854,
+      "peakRssDelta": 661946368,
+      "cpuSec": 8.009999999999998,
+      "relayBytes": 0,
+      "binary": {
+        "bytes": 104857600,
+        "max": 262144,
+        "rejected": 0,
+        "limit": 262144
+      }
+    },
+    {
+      "caseId": "p2p-100m",
+      "version": "A",
+      "sample": 4,
+      "verifiedBytes": 104857600,
+      "saveMs": 5990.897250000002,
+      "mbps": 140.0225650673611,
+      "peakRssDelta": 550141952,
+      "cpuSec": 8.02000000000001,
+      "relayBytes": 0,
+      "binary": {
+        "bytes": 104857600,
+        "max": 262144,
+        "rejected": 0,
+        "limit": 262144
+      }
+    },
+    {
+      "caseId": "p2p-100m",
+      "version": "B",
+      "sample": 4,
+      "verifiedBytes": 104857600,
+      "saveMs": 4124.458291000003,
+      "mbps": 203.38690339783085,
+      "peakRssDelta": 526778368,
+      "cpuSec": 7.419999999999995,
+      "relayBytes": 0,
+      "binary": {
+        "bytes": 104857600,
+        "max": 262144,
+        "rejected": 0,
+        "limit": 262144
+      }
+    },
+    {
+      "caseId": "http-100m",
+      "version": "A",
+      "sample": 0,
+      "verifiedBytes": 104857600,
+      "saveMs": 326.25633400000515,
+      "mbps": 2571.170924761224,
+      "peakRssDelta": 62242816,
+      "cpuSec": 0.4000000000000128,
+      "relayBytes": 104857600,
+      "binary": {
+        "bytes": 0,
+        "max": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "caseId": "http-100m",
+      "version": "B",
+      "sample": 0,
+      "verifiedBytes": 104857600,
+      "saveMs": 346.2141249999986,
+      "mbps": 2422.953713976873,
+      "peakRssDelta": 56639488,
+      "cpuSec": 0.4299999999999926,
+      "relayBytes": 104857600,
+      "binary": {
+        "bytes": 0,
+        "max": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "caseId": "http-100m",
+      "version": "B",
+      "sample": 1,
+      "verifiedBytes": 104857600,
+      "saveMs": 336.4389999999985,
+      "mbps": 2493.3518408983614,
+      "peakRssDelta": 55590912,
+      "cpuSec": 0.4199999999999946,
+      "relayBytes": 104857600,
+      "binary": {
+        "bytes": 0,
+        "max": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "caseId": "http-100m",
+      "version": "A",
+      "sample": 1,
+      "verifiedBytes": 104857600,
+      "saveMs": 344.81216600000334,
+      "mbps": 2432.805111638642,
+      "peakRssDelta": 54804480,
+      "cpuSec": 0.4299999999999926,
+      "relayBytes": 104857600,
+      "binary": {
+        "bytes": 0,
+        "max": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "caseId": "http-100m",
+      "version": "A",
+      "sample": 2,
+      "verifiedBytes": 104857600,
+      "saveMs": 330.2940830000007,
+      "mbps": 2539.739108798986,
+      "peakRssDelta": 66207744,
+      "cpuSec": 0.4200000000000017,
+      "relayBytes": 104857600,
+      "binary": {
+        "bytes": 0,
+        "max": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "caseId": "http-100m",
+      "version": "B",
+      "sample": 2,
+      "verifiedBytes": 104857600,
+      "saveMs": 351.27179199999955,
+      "mbps": 2388.067641935795,
+      "peakRssDelta": 59506688,
+      "cpuSec": 0.4399999999999977,
+      "relayBytes": 104857600,
+      "binary": {
+        "bytes": 0,
+        "max": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "caseId": "http-100m",
+      "version": "B",
+      "sample": 3,
+      "verifiedBytes": 104857600,
+      "saveMs": 339.6911670000118,
+      "mbps": 2469.480756324673,
+      "peakRssDelta": 56033280,
+      "cpuSec": 0.4299999999999855,
+      "relayBytes": 104857600,
+      "binary": {
+        "bytes": 0,
+        "max": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "caseId": "http-100m",
+      "version": "A",
+      "sample": 3,
+      "verifiedBytes": 104857600,
+      "saveMs": 332.30416700000933,
+      "mbps": 2524.3764096403174,
+      "peakRssDelta": 67223552,
+      "cpuSec": 0.4299999999999997,
+      "relayBytes": 104857600,
+      "binary": {
+        "bytes": 0,
+        "max": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "caseId": "http-100m",
+      "version": "A",
+      "sample": 4,
+      "verifiedBytes": 104857600,
+      "saveMs": 326.1160830000008,
+      "mbps": 2572.276694492243,
+      "peakRssDelta": 64208896,
+      "cpuSec": 0.44000000000000483,
+      "relayBytes": 104857600,
+      "binary": {
+        "bytes": 0,
+        "max": 0,
+        "rejected": 0
+      }
+    },
+    {
+      "caseId": "http-100m",
+      "version": "B",
+      "sample": 4,
+      "verifiedBytes": 104857600,
+      "saveMs": 326.5551669999986,
+      "mbps": 2568.8180276137036,
+      "peakRssDelta": 65273856,
+      "cpuSec": 0.4300000000000068,
+      "relayBytes": 104857600,
+      "binary": {
+        "bytes": 0,
+        "max": 0,
+        "rejected": 0
+      }
+    }
+  ]
+}

@@ -686,14 +686,14 @@ sequenceDiagram
 | `swarm-join` | ダウンロード開始者 → シーダー | SimplePeer 接続を要求 |
 | `swarm-seeder` | シーダー → ルーム全員 | シード状態の変化を通知 |
 | `swarm-who-seeds` | ブロードキャスト | 特定 infoHash をシードしているピアを問い合わせ |
-| `swarm-i-seed` | 応答者 → 問い合わせ者 | 「自分がシードしている」の応答 |
+| `swarm-i-seed` | 応答者 → 問い合わせ者 | 保持を通知し、一覧のみ更新する。接続は開始しない |
 | `torrent-piping-request` | ダウンロード側 → シーダー | P2P ピアが見つからない場合の HTTP フォールバック要求 |
 | `torrent-piping-ready` | シーダー → ダウンロード側 | HTTP フォールバック準備完了・パス通知 |
 
 #### 動作仕様
 
 - 新規参加者は入室直後に全ピアへ `swarm-request` を送信。最初に応答したピアが `swarm-sync` で一覧を返す
-- ダウンロード時は現在のルームに保存したコピーがあればそこから直接保存する。コピーがないときは `swarm-join` を送ってシーダーに SimplePeer 接続を要求し、`wt-signal` 経由でピア接続を確立
+- ダウンロード時は現在のルームに保存したコピーがあればそこから直接保存する。コピーがないときは `swarm-join` を送ってシーダーに SimplePeer 接続を要求する。各シーダーが接続を開始し、取得側が `wt-signal` で応答する。同じ相手への逆向きの接続開始を避ける
 - P2P ピアが 30 秒以内に見つからない場合は `torrent-piping-request` → `torrent-piping-ready` の交換を経て piping-server HTTP フォールバックでダウンロードする
 - 送信者がルームを離れたらそのエントリは削除（`swarm-seeder` で追跡）
 - ブラウザは IndexedDB の `pipe-swarm-rooms` に `[room, infoHash]` をキーとしてファイルとメタデータを保持する。`room` は接続先の origin、パス、presence サーバーが welcome で確定したルーム ID の組み合わせ。既存の `pipe-swarm` は保存元が不明なため自動移行・自動共有・削除しない。

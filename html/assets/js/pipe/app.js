@@ -13,7 +13,7 @@ import {
   unregisterAllLocalSeeders,
   handleSwarmHandoff,
   hideMagnetInfo,
-} from './swarm.js?v=2';
+} from './swarm.js?v=3';
 import {
   initStreamModule,
   onStreamingPeersChange,
