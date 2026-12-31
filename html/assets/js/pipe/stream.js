@@ -8,6 +8,8 @@ const _state = {
   isJoining: false,       // startWatch in progress (WHEP not yet accepted)
   localStream: null,
   publisherPc: null,
+  cameraCheck: null,
+  recoveringCamera: false,
   viewerPc: null,
   publisherSessionUrl: null, // WHIP session resource (Location) for DELETE
   viewerSessionUrl: null,    // WHEP session resource (Location) for DELETE
@@ -110,7 +112,13 @@ function _videoConstraints() {
 
 // Replace video track without renegotiation (mid-stream camera switch)
 async function _replaceVideoTrack(videoConstraints) {
+  if (_state.recoveringCamera) return;
+  const owner = _state.publisherPc;
   const newStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints });
+  if (_state.publisherPc !== owner || _state.recoveringCamera) {
+    newStream.getTracks().forEach(track => track.stop());
+    return;
+  }
   const newTrack = newStream.getVideoTracks()[0];
   if (!newTrack) throw new Error('no video track');
 
@@ -132,6 +140,7 @@ async function _replaceVideoTrack(videoConstraints) {
 
 // Flip between front / back camera
 export async function flipCamera() {
+  if (_state.recoveringCamera) return;
   const next = (_state.facingMode === 'environment') ? 'user' : 'environment';
   _state.facingMode = next;
   _state.deviceId = null;
@@ -149,7 +158,7 @@ export async function flipCamera() {
 
 // Select a specific camera by deviceId
 export async function selectCamera(deviceId) {
-  if (!deviceId) return;
+  if (!deviceId || _state.recoveringCamera) return;
   _state.deviceId = deviceId;
   _state.facingMode = null;
 
@@ -229,18 +238,87 @@ function _sessionUrl(res) {
 function _deleteSession(url) {
   if (!url) return;
   try {
-    fetch(url, { method: 'DELETE', keepalive: true }).catch(() => {});
+    return fetch(url, { method: 'DELETE', keepalive: true }).catch(() => {});
   } catch { /* ignore — server GCs the session by ICE timeout anyway */ }
 }
 
 // ── WHIP — publish ────────────────────────────────────────────────────────────
 
-// Shared WHIP publish logic (used by both camera and screen share)
-async function _doPublish(stream) {
-  const { t, fetchIceServers, getStreamBase, sendPresenceHello } = _deps;
-  const roomCode = _effectiveRoomCode();
+// MediaMTX can finish gathering tracks with just Opus. Local video bytes
+// may then increase forever without the server acknowledging any video.
+// Check only camera startup. Missing stats alone must never trigger a retry.
+function _checkCameraStart(pc, roomCode, retried) {
+  let previous = null;
+  let remaining = 10; // sample every 2 s for at most 20 s
+  const current = () => pc === _state.publisherPc && _state.isStreaming &&
+    _state.broadcastMode === 'camera' && roomCode === _effectiveRoomCode();
 
+  async function check() {
+    if (!current()) return;
+    if (pc.connectionState === 'connected') {
+      let stats;
+      try { stats = await pc.getStats(); } catch { return; }
+      if (!current()) return;
+      let audioReport = null;
+      let sent = 0;
+      for (const r of stats.values()) {
+        if (r.type === 'remote-inbound-rtp') {
+          if (r.kind === 'video') return;
+          if (r.kind === 'audio') audioReport = r.timestamp;
+        }
+        if (r.type === 'outbound-rtp' && r.kind === 'video') sent += r.packetsSent || 0;
+      }
+      if (audioReport && sent > 0) {
+        if (remaining <= 8 && previous && audioReport > previous.audioReport && sent > previous.sent) {
+          if (retried) {
+            _setStatus(_deps.t('streamVideoMissing'), 'err');
+          } else {
+            await _recoverCamera(pc, roomCode);
+          }
+          return;
+        }
+        previous = { audioReport, sent };
+      }
+    }
+    if (--remaining > 0) schedule();
+  }
+  function schedule() { _state.cameraCheck = setTimeout(check, 2000); }
+  schedule();
+}
+
+async function _recoverCamera(pc, roomCode) {
+  const { t, setStreamingActive, sendPresenceHello } = _deps;
+  const stream = _state.localStream;
+  if (!stream?.getVideoTracks().some(track => track.readyState === 'live')) return;
+  // Withdraw presence so existing viewers release their audio-only WHEP
+  // sessions and join the new one. Keep the Stop button and capture alive.
+  _state.recoveringCamera = true;
+  _renderTab();
+  _setStatus(t('streamRecoveringVideo'), 'waiting');
+  setStreamingActive(false);
+  sendPresenceHello();
+  const url = _state.publisherSessionUrl;
+  _state.publisherSessionUrl = null;
+  pc.onconnectionstatechange = null;
+  pc.close();
+  try {
+    // Old peers are already closed. A stalled DELETE must not strand capture.
+    await Promise.race([_deleteSession(url), new Promise(resolve => setTimeout(resolve, 2000))]);
+    if (_state.publisherPc !== pc || _state.localStream !== stream) return;
+    await _doPublish(stream, roomCode, true);
+  } catch (e) {
+    if (_state.localStream !== stream) return;
+    stopBroadcast();
+    _setStatus(t('streamError') + ': ' + e.message, 'err');
+  }
+}
+
+// Shared WHIP publish logic (used by both camera and screen share)
+async function _doPublish(stream, roomCode = _effectiveRoomCode(), retried = false) {
+  const { t, fetchIceServers, getStreamBase, sendPresenceHello } = _deps;
   const iceServers = await fetchIceServers();
+  if (_state.localStream !== stream) return;
+  if (roomCode !== _effectiveRoomCode()) { stopBroadcast(); return; }
   const pc = new RTCPeerConnection({ iceServers });
   _state.publisherPc = pc;
   stream.getTracks().forEach(track => pc.addTrack(track, stream));
@@ -249,16 +327,26 @@ async function _doPublish(stream) {
   await pc.setLocalDescription(offer);
   await _waitForIce(pc);
 
-  _setStatus(t('streamConnecting'), 'waiting');
+  if (_state.publisherPc !== pc) return;
+  if (roomCode !== _effectiveRoomCode()) { stopBroadcast(); return; }
+  if (!retried) _setStatus(t('streamConnecting'), 'waiting');
   const res = await fetch(`${getStreamBase()}/room/${roomCode}/whip`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/sdp' },
     body: pc.localDescription.sdp,
   });
+  if (_state.publisherPc !== pc || roomCode !== _effectiveRoomCode()) {
+    if (res.ok) _deleteSession(_sessionUrl(res));
+    if (_state.publisherPc === pc) stopBroadcast();
+    return;
+  }
   if (!res.ok) throw new Error(`WHIP ${res.status}`);
   _state.publisherSessionUrl = _sessionUrl(res);
   await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
 
+  if (_state.publisherPc !== pc) return;
+  if (roomCode !== _effectiveRoomCode()) { stopBroadcast(); return; }
+  _state.recoveringCamera = false;
   _state.isStreaming = true;
   _deps.setStreamingActive(true);
   sendPresenceHello();
@@ -266,6 +354,7 @@ async function _doPublish(stream) {
   _setStatus(t('streamStatusLive'), 'ok');
   _renderTab();
 
+  if (_state.broadcastMode === 'camera') _checkCameraStart(pc, roomCode, retried);
   _monitorConnection(pc,
     () => _state.publisherPc === pc,
     () => {
@@ -460,6 +549,8 @@ export function stopWatch() {
 // ── Cleanup helpers ───────────────────────────────────────────────────────────
 
 function _cleanupBroadcast() {
+  _state.recoveringCamera = false;
+  clearTimeout(_state.cameraCheck);
   _deleteSession(_state.publisherSessionUrl);
   _state.publisherSessionUrl = null;
   _state.localStream?.getTracks().forEach(t => t.stop());
@@ -534,7 +625,7 @@ function _renderTab() {
   const isScreen   = _state.broadcastMode === 'screen';
 
   // Camera row: hide when watching or screen sharing
-  if (cameraRow) cameraRow.style.display = (_state.isWatching || isScreen) ? 'none' : '';
+  if (cameraRow) cameraRow.style.display = (_state.isWatching || isScreen || _state.recoveringCamera) ? 'none' : '';
 
   // Flip button: only when camera-streaming with ≥2 cameras
   if (flipBtn) flipBtn.style.display =
@@ -577,6 +668,6 @@ function _renderTab() {
 
 // Cleanup on page unload
 export function cleanupStream() {
-  if (_state.isStreaming) stopBroadcast();
-  if (_state.isWatching) stopWatch();
+  if (_state.isStreaming || _state.publisherPc) stopBroadcast();
+  if (_state.isWatching || _state.viewerPc) stopWatch();
 }

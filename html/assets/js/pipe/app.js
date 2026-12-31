@@ -26,7 +26,7 @@ import {
   flipCamera,
   selectCamera,
   cleanupStream,
-} from './stream.js?v=4';
+} from './stream.js?v=5';
 
 // ── i18n ──────────────────────────────────────────────────────────────────────
 const I18N = {
@@ -135,6 +135,8 @@ const I18N = {
     streamSwitchingCamera:   'カメラを切り替え中…',
     streamError:             '接続エラー',
     streamDisconnected:      '接続が切断されました',
+    streamRecoveringVideo:   '映像を再接続しています…',
+    streamVideoMissing:      '映像の受信を確認できません。配信を再開してください。',
     streamStatusLive:        '● 配信中',
     streamStatusViewing:     '視聴中',
     streamFrom:    name => `${name} が配信中`,
@@ -248,6 +250,8 @@ const I18N = {
     streamSwitchingCamera:   'Switching camera…',
     streamError:             'Connection error',
     streamDisconnected:      'Connection lost',
+    streamRecoveringVideo:   'Reconnecting video…',
+    streamVideoMissing:      'Video reception unconfirmed. Please restart the broadcast.',
     streamStatusLive:        '● Live',
     streamStatusViewing:     'Watching',
     streamFrom:    name => `${name} is live`,
@@ -1285,6 +1289,7 @@ function sceneSyncUrl(code) {
 }
 
 function applyRoomCode(code) {
+  cleanupStream();
   setSwarmRoom(null);
   activeRoomCode = code;
   // Sync URL so reloading stays in the same room
@@ -1312,6 +1317,7 @@ function joinRoom(code) {
 }
 
 function clearRoom() {
+  cleanupStream();
   setSwarmRoom(null);
   activeRoomCode = null;
   // Remove room param from URL so reloading does not re-join
