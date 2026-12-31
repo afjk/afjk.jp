@@ -2,7 +2,7 @@ import { createStreamHash, receiveStreamHash, hashPrefix } from './stream-hash.j
 import { createSpeedReadout, formatTransferSpeed } from './transfer-speed.js';
 import {
   initSwarmModule,
-  loadLocalSwarmCatalog,
+  setSwarmRoom,
   announceCatalogEntriesOnce,
   requestSwarmSyncFromPeers,
   pruneSwarmEntries,
@@ -13,7 +13,7 @@ import {
   unregisterAllLocalSeeders,
   handleSwarmHandoff,
   hideMagnetInfo,
-} from './swarm.js';
+} from './swarm.js?v=2';
 import {
   initStreamModule,
   onStreamingPeersChange,
@@ -840,6 +840,7 @@ window.addEventListener('online', () => {
 });
 
 function handlePresenceMessage(ev) {
+  if (ev.currentTarget !== presenceState.ws) return;
   let data;
   try {
     data = JSON.parse(ev.data);
@@ -849,6 +850,9 @@ function handlePresenceMessage(ev) {
   switch (data.type) {
     case 'welcome':
       {
+        // Bind sharing to the room confirmed by this presence server.
+        const endpoint = new URL(ev.currentTarget.url);
+        setSwarmRoom(data.room ? JSON.stringify([endpoint.origin, endpoint.pathname, data.room]) : null);
         const prevId = presenceState.id;
         presenceState.id = data.id;
         updateLocalSwarmOwner(prevId, data.id);
@@ -1281,6 +1285,7 @@ function sceneSyncUrl(code) {
 }
 
 function applyRoomCode(code) {
+  setSwarmRoom(null);
   activeRoomCode = code;
   // Sync URL so reloading stays in the same room
   const u = new URL(location.href);
@@ -1307,6 +1312,7 @@ function joinRoom(code) {
 }
 
 function clearRoom() {
+  setSwarmRoom(null);
   activeRoomCode = null;
   // Remove room param from URL so reloading does not re-join
   const u = new URL(location.href);
@@ -3574,7 +3580,6 @@ initStreamModule({
 languageManager.init();
 renderHistory();
 renderSwarmList();
-loadLocalSwarmCatalog();
 
 // Pre-load Google APIs in background so the OAuth popup fires synchronously
 // within the user gesture when the button is clicked (required on iOS Safari).
