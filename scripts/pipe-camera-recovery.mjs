@@ -258,8 +258,9 @@ try {
     await trial(which, Number(delay), Number(seconds));
   }
 } finally {
-  await browser?.close();
   site.close();
-  presence.close();
+  site.closeAllConnections();
+  await presence.stop();
+  await browser?.close();
   await rm(scratch, { recursive: true, force: true });
 }
