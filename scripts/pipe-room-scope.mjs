@@ -95,6 +95,47 @@ async function save(page) {
   assert.equal(digest(data), digest(file.buffer));
 }
 
+// In this test's fresh, isolated browser only the fixture's OPFS chunks
+// are disposable. Leave the room-scoped IndexedDB archive untouched.
+async function expireFixtureChunks(page, name) {
+  return page.evaluate(async name => {
+    const root = await navigator.storage.getDirectory();
+    const dirs = [];
+    for await (const entry of root.values()) {
+      if (entry.kind === 'directory' && entry.name.startsWith(name + ' - ')) dirs.push(entry);
+    }
+    if (dirs.length !== 1) throw new Error('Missing unique fixture directory');
+    const chunks = [];
+    for await (const entry of dirs[0].values()) {
+      if (entry.kind !== 'file' || !/^\d+$/.test(entry.name)) throw new Error('Unexpected fixture data');
+      chunks.push(entry.name);
+    }
+    if (!chunks.length) throw new Error('Expected persisted chunks');
+    for (const key of chunks) await dirs[0].removeEntry(key);
+    return chunks.length;
+  }, name);
+}
+async function checkArchive(page) {
+  const hash = await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open('pipe-swarm-rooms');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const req = db.transaction('entries').objectStore('entries').getAll();
+    db.close();
+    const rows = await new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    if (rows.length !== 1) return null;
+    const bytes = await rows[0].files[0].blob.arrayBuffer();
+    const sum = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(sum), b => b.toString(16).padStart(2, '0')).join('');
+  });
+  assert.equal(hash, digest(file.buffer));
+}
+
 // Each new browser context starts with empty storage. There is just one
 // holder in the room and external requests are blocked.
 async function checkLateDownload() {
@@ -129,6 +170,14 @@ try {
   await holder.locator('.peer-card').first().waitFor({ state: 'detached' });
   await checkLateDownload();
   await holder.locator('.peer-card').first().waitFor({ state: 'detached' });
+
+  // A second newcomer must get the same bytes from the live holder even
+  // when its OPFS handles are stale. Do not reload the holder to fix it.
+  await expireFixtureChunks(holder, file.name);
+  await checkArchive(holder);
+  await checkLateDownload();
+  await checkArchive(holder);
+  await holder.locator('.peer-card').first().waitFor({ state: 'detached' });
   await move(holder, other);
   await observer.locator('.peer-card').first().waitFor({ state: 'attached' });
   await holder.reload();
@@ -161,7 +210,7 @@ try {
   await holder.locator('.peer-card').first().waitFor({ state: 'detached' });
   await checkLateDownload();
   assert.deepEqual(errors, []);
-  console.log('PASS: room isolation, scoped deletion, catalog restoration, single offer/answer and verified late downloads');
+  console.log('PASS: room isolation, scoped deletion, catalog restoration, single offer/answer and verified late downloads after OPFS loss');
 } finally {
   await browser.close();
   await presence.stop();

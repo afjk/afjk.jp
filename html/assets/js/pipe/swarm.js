@@ -362,6 +362,67 @@ async function persistLocalArchive(infoHash, magnetURI, fileObjs) {
   }
 }
 
+// WebTorrent 2.8.5 may retain OPFS file handles that no longer resolve.
+// Keep its normal reads and peer connection; recover only missing chunks.
+const archiveBackedStores = new WeakSet();
+
+function enableArchiveRecovery(torrent, session) {
+  const { store, infoHash, pieceLength, length } = torrent;
+  if (!torrent.done || !session.key || !store?.get || archiveBackedStores.has(store)) return;
+  archiveBackedStores.add(store);
+  const get = store.get.bind(store);
+  const pending = new Map();
+  let archive;
+  const current = entry => session === roomSession && !torrent.destroyed &&
+    entry?.room === session.key && entry.infoHash === infoHash && localCatalog.get(infoHash) === entry;
+
+  async function loadArchive() {
+    const row = await swarmIDBGet(session.key, infoHash);
+    if (row?.room !== session.key || row.infoHash !== infoHash ||
+        row.files?.length !== torrent.files.length ||
+        !row.files.every((f, i) => f.blob instanceof Blob && f.blob.size === torrent.files[i].length)) {
+      return null;
+    }
+    // A piece can straddle files. Slice the composite Blob before reading bytes.
+    const blob = new Blob(row.files.map(f => f.blob));
+    return blob.size === length ? blob : null;
+  }
+
+  async function verifiedPiece(index, entry) {
+    const blob = await (archive ??= loadArchive());
+    if (!blob || !current(entry)) return null;
+    const start = index * pieceLength;
+    const bytes = await blob.slice(start, Math.min(start + pieceLength, length)).arrayBuffer();
+    // WebTorrent v1 stores the expected SHA-1 hex strings in _hashes.
+    const hash = await crypto.subtle.digest('SHA-1', bytes);
+    const hex = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+    return hex === torrent._hashes?.[index] ? new Uint8Array(bytes) : null;
+  }
+
+  store.get = (index, opts, cb) => {
+    if (typeof opts === 'function') { cb = opts; opts = null; }
+    if (!cb) return get(index, opts);
+    return get(index, opts, (error, data) => {
+      if (error?.name !== 'NotFoundError') return cb(error, data);
+      const entry = localCatalog.get(infoHash);
+      if (!current(entry) || !Number.isSafeInteger(index) || index < 0 || !torrent._hashes?.[index]) {
+        return cb(error);
+      }
+      if (!pending.has(index)) {
+        pending.set(index, verifiedPiece(index, entry).finally(() => pending.delete(index)));
+      }
+      pending.get(index).then(piece => {
+        if (!piece || !current(entry)) return cb(error);
+        const offset = opts?.offset ?? 0;
+        const size = opts?.length ?? (piece.length - offset);
+        if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(size) ||
+            size <= 0 || offset + size > piece.length) return cb(error);
+        cb(null, piece.subarray(offset, offset + size));
+      }, () => cb(error));
+    });
+  };
+}
+
 async function seedStoredEntry(infoHash) {
   const session = roomSession;
   if (!infoHash) return null;
@@ -1167,6 +1228,7 @@ async function handleSwarmHandoff(msg) {
       }
       if (!torrent) return true;
       const peer = presenceState.peers.get(requesterId) || { id: requesterId };
+      enableArchiveRecovery(torrent, session);
       _wtConnectRoomPeers(torrent, [peer]);
     } catch {}
     return true;
