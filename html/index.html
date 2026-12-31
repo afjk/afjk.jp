@@ -12,13 +12,13 @@
 
   <!-- SEO -->
   <title>afjk — XR Engineer & Maker</title>
-  <meta name="description" content="Akihiro Fujii (afjk) — XRエンジニア / STYLY CTO。UnityでXR/MR体験を開発し、Apple Vision Pro周辺機器を設計・販売。コードとプリンターで、アイデアを動くものにしています。">
+  <meta name="description" content="Akihiro Fujii (afjk) — XRエンジニア / STYLY CTO。XR体験、音声でめぐる立体地図、端末で動くAI、Apple Vision Pro向けの周辺機器を作っています。">
   <meta name="author" content="Akihiro Fujii">
   <link rel="canonical" href="https://afjk.jp">
 
   <!-- OGP -->
   <meta property="og:title" content="afjk — XR Engineer & Maker">
-  <meta property="og:description" content="UnityでXR体験を作り、Apple Vision Pro周辺機器を設計・販売。コードとプリンターで、アイデアを動くものにする人。">
+  <meta property="og:description" content="XR体験、音声でめぐる立体地図、端末で動くAI、Apple Vision Pro向けの周辺機器を作っています。">
   <meta property="og:url" content="https://afjk.jp">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="afjk.jp">
@@ -27,7 +27,7 @@
   <meta name="twitter:card" content="summary">
   <meta name="twitter:site" content="@afjk01">
   <meta name="twitter:title" content="afjk — XR Engineer & Maker">
-  <meta name="twitter:description" content="UnityでXR体験を作り、Apple Vision Pro周辺機器を設計・販売。コードとプリンターで、アイデアを動くものにする人。">
+  <meta name="twitter:description" content="XR体験、音声でめぐる立体地図、端末で動くAI、Apple Vision Pro向けの周辺機器を作っています。">
   <link rel="stylesheet" href="/assets/css/main.css">
 </head>
 <body>
@@ -36,17 +36,20 @@
 <nav>
   <div class="nav-inner">
     <a href="#hero" class="nav-logo">afjk<span>.</span></a>
-    <ul class="nav-links">
-      <li><a href="#works" data-ja>Works</a></li>
-      <li><a href="#about" data-ja>About</a></li>
-      <li><a href="#skills" data-ja>Skills</a></li>
-      <li><a href="#posts" data-ja>Posts</a></li>
-      <li><a href="#contact" data-ja>Contact</a></li>
+    <button class="menu-toggle" aria-expanded="false" aria-controls="nav-links">
+      <span data-ja>メニュー</span><span data-en>Menu</span>
+    </button>
+    <ul id="nav-links" class="nav-links">
+      <li><a href="#works">Works</a></li>
+      <li><a href="#about">About</a></li>
+      <li><a href="#skills">Skills</a></li>
+      <li><a href="#posts">Posts</a></li>
+      <li><a href="#contact">Contact</a></li>
     </ul>
     <div class="nav-right">
       <div class="lang-toggle">
-        <button id="btn-ja" data-lang-toggle data-lang="ja">JA</button>
-        <button id="btn-en" data-lang-toggle data-lang="en">EN</button>
+        <button id="btn-ja" aria-label="日本語" data-lang-toggle data-lang="ja">JA</button>
+        <button id="btn-en" aria-label="English" data-lang-toggle data-lang="en">EN</button>
       </div>
     </div>
   </div>
@@ -64,13 +67,13 @@
     </div>
 
     <h1 class="hero-h1">
-      <span data-ja>XR体験と、<em>モノ</em>を<br>作っています。</span>
-      <span data-en>Building <em>XR</em> and<br>physical things.</span>
+      <span data-ja>空間と、<em>AI</em>と、モノを<br>作っています。</span>
+      <span data-en>I build XR experiences,<br><em>local AI</em> and hardware.</span>
     </h1>
 
     <p class="hero-desc">
-      <span data-ja>UnityでXR / MR体験を開発し、Apple Vision Pro向け周辺機器を設計・販売。コードと3Dプリンターで、アイデアを動くものにしています。</span>
-      <span data-en>Developing XR/MR experiences with Unity, designing and selling Apple Vision Pro accessories. Turning ideas into working things with code and a 3D printer.</span>
+      <span data-ja>声でめぐる立体地図、端末だけで動く対話AI、3Dプリンターで作るApple Vision Proの周辺機器。コードと工作でアイデアを形にしています。</span>
+      <span data-en>I make voice-guided 3D maps, AI that runs on your device, and 3D-printed accessories for Apple Vision Pro.</span>
     </p>
 
     <div class="hero-ctas">
@@ -115,6 +118,10 @@
         <p>
           <span data-ja>Unity を主軸に、PICO4 / Meta Quest / Apple Vision Pro / XREAL / VIVE など主要な XR プラットフォーム向けの MR テンプレートを OSS として公開しています。</span>
           <span data-en>With Unity at the core, publishing open-source MR templates for major XR platforms including PICO4, Meta Quest, Apple Vision Pro, XREAL, and VIVE.</span>
+        </p>
+        <p>
+          <span data-ja>最近は、地図を眺めながら声で質問できる立体ガイドや、小さな端末で動く日本語の音声対話に取り組んでいます。</span>
+          <span data-en>I’m exploring voice interaction with 3D maps and building Japanese voice assistants for small devices.</span>
         </p>
         <p>
           <span data-ja><strong>アイデアが浮かんだら、まず作ってみる。</strong>試しながら改良し、形になったら公開・販売まで持っていく。そのサイクルを繰り返しています。</span>
@@ -215,6 +222,9 @@
           <span class="skill-chip">C++</span>
           <span class="skill-chip">ShaderLab / HLSL</span>
           <span class="skill-chip">Android</span>
+          <span class="skill-chip">On-device AI</span>
+          <span class="skill-chip">Speech Recognition</span>
+          <span class="skill-chip">Speech Synthesis</span>
           <span class="skill-chip">Docker</span>
           <span class="skill-chip">GitHub Actions</span>
         </div>
@@ -388,7 +398,7 @@
 <!-- ── Stats ──────────────────────────────────────── -->
 <section id="stats">
   <div class="container">
-    <p class="label">pipe — live stats</p>
+    <p class="label"><a href="/pipe/">afjk File Transfer ↗</a></p>
     <h2>
       <span data-ja>転送の記録</span>
       <span data-en>Transfer Stats</span>
@@ -397,8 +407,8 @@
       <div class="stat-card">
         <div class="stat-value" id="stat-total">—</div>
         <div class="stat-label">
-          <span data-ja>転送回数</span>
-          <span data-en>Transfers</span>
+          <span data-ja>累計転送回数</span>
+          <span data-en>Total transfers</span>
         </div>
         <div class="stat-sub" id="stat-total-sub"></div>
       </div>
@@ -429,8 +439,8 @@
       <div class="stat-card">
         <div class="stat-value" id="stat-bytes">—</div>
         <div class="stat-label">
-          <span data-ja>転送量</span>
-          <span data-en>Data relayed</span>
+          <span data-ja>累計転送量</span>
+          <span data-en>Total data transferred</span>
         </div>
         <div class="stat-sub">
           <span data-ja>全経路合計</span>
@@ -440,11 +450,17 @@
       <div class="stat-card">
         <div class="stat-value" id="stat-stream">—</div>
         <div class="stat-label">
-          <span data-ja>配信</span>
-          <span data-en>Stream</span>
+          <span data-ja>現在の配信量</span>
+          <span data-en>Current stream traffic</span>
         </div>
-        <div class="stat-sub">MediaMTX</div>
+        <div class="stat-sub"><span data-ja>送受信の合計</span><span data-en>Inbound + outbound</span></div>
       </div>
+    </div>
+    <div class="stats-note">
+      <p data-ja>転送の累計は端末から届いた完了報告に基づきます。複数ファイルを1回と数える場合があります。配信量は累計に含みません。配信なしと計測不能はどちらも「—」で表示します。</p>
+      <p data-en>Totals count reported transfers, which can include multiple files. Streaming is separate. A dash means no active stream or unavailable data.</p>
+      <p><span data-ja>最終取得</span><span data-en>Last checked</span> <time id="stats-time">—</time></p>
+      <p id="stats-error" role="status" hidden><span data-ja>更新できませんでした。1分後に再試行します。</span><span data-en>Update failed. Retrying in one minute.</span></p>
     </div>
   </div>
 </section>

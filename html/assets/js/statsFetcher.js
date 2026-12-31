@@ -5,22 +5,38 @@ export class StatsFetcher {
   }
 
   async run() {
+    if (this.pending) return;
+    this.pending = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    const error = document.querySelector('#stats-error');
     try {
-      const response = await fetch(this.endpoint, { cache: 'no-cache' });
-      if (!response.ok) return;
-      const stats = await response.json();
-      this.update(stats);
-    } catch (error) {
-      console.warn('Failed to load stats', error);
+      const response = await fetch(this.endpoint + '?limit=1', {
+        cache: 'no-store', signal: controller.signal
+      });
+      if (!response.ok) throw new Error('Stats unavailable');
+      this.update(await response.json());
+      const now = new Date();
+      const time = document.querySelector('#stats-time');
+      time.dateTime = now.toISOString();
+      time.textContent = now.toLocaleString();
+      error.hidden = true;
+    } catch {
+      // Keep the last successful totals, but never present a stale live value.
+      this.setText(this.selectors.stream, '—');
+      error.hidden = false;
+    } finally {
+      this.pending = false;
+      clearTimeout(timer);
     }
   }
 
-  update(data = {}) {
-    const summary = data.summary || {};
-    const p2p = summary.p2p || { count: 0, bytes: 0 };
-    const pipe = summary.pipe || { count: 0, bytes: 0 };
-    const torrent = summary.torrent || { count: 0, bytes: 0 };
-    const stream = data.stream || { sessions: 0, bytes: 0 };
+  update({ summary, stream }) {
+    const { p2p, pipe, torrent } = summary;
+    const valid = value => Number.isSafeInteger(value) && value >= 0;
+    if (![p2p, pipe, torrent].every(row => valid(row?.count) && valid(row?.bytes))) {
+      throw new Error('Invalid transfer totals');
+    }
     const total = p2p.count + pipe.count + torrent.count;
     const totalBytes = (p2p.bytes || 0) + (pipe.bytes || 0) + (torrent.bytes || 0);
 
@@ -29,7 +45,10 @@ export class StatsFetcher {
     this.setText(this.selectors.relay, this.formatNumber(pipe.count));
     this.setText(this.selectors.torrent, this.formatNumber(torrent.count));
     this.setText(this.selectors.bytes, this.formatBytes(totalBytes));
-    this.setText(this.selectors.stream, this.formatBytes(stream.bytes));
+    this.setText(this.selectors.stream,
+      valid(stream?.sessions) && stream.sessions > 0 && valid(stream.bytes)
+        ? this.formatBytes(stream.bytes) : '—'
+    );
   }
 
   setText(selector, value) {

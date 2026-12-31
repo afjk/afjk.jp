@@ -42,6 +42,7 @@ export class LanguageToggle {
     });
 
     this.buttons.forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.lang === lang));
       btn.classList.toggle('active', btn.dataset.lang === lang);
     });
 

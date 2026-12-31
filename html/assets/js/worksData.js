@@ -1,5 +1,86 @@
 export const WORKS = [
   {
+    id: 'shinpu-guide',
+    type: 'xr',
+    typeLabel: '3D Guide',
+    title: { ja: '新府城跡 立体ガイド', en: 'Shinpu Castle Ruins in 3D' },
+    desc: {
+      ja: '地形を回しながら、城跡の気になる場所を声や文字で質問。音声認識から読み上げまでブラウザで動きます。',
+      en: 'Explore the terrain and ask about the castle ruins by voice or text. Speech processing runs in the browser.'
+    },
+    links: [
+      { label: 'Web', url: 'https://afjk.github.io/shinpu-guide/' },
+      { label: 'GitHub', url: 'https://github.com/afjk/shinpu-guide' },
+    ]
+  },
+  {
+    id: 'gyoen-guide',
+    type: 'xr',
+    typeLabel: '3D Guide',
+    title: { ja: '新宿御苑 立体ガイド', en: 'Shinjuku Gyoen in 3D' },
+    desc: {
+      ja: '立体地図と音声で園内の20か所をめぐる非公式ガイド。日本庭園や並木道など、散策コースを選べます。',
+      en: 'An unofficial audio guide with a 3D map of 20 stops. Pick a walk through the Japanese garden or tree-lined paths.'
+    },
+    links: [
+      { label: 'Web', url: 'https://afjk.github.io/gyoen-guide/' },
+      { label: 'GitHub', url: 'https://github.com/afjk/gyoen-guide' },
+    ]
+  },
+  {
+    id: 'star-guide-web',
+    type: 'prototype',
+    typeLabel: 'Prototype',
+    title: { ja: '星空ガイド Web', en: 'Star Guide Web' },
+    desc: {
+      ja: '星空の案内人と日本語で話せる実験版。音声認識、返答の生成、読み上げをブラウザ内で行います。デスクトップ版Chrome推奨。',
+      en: 'Talk to a stargazing guide in Japanese. This prototype runs speech recognition, a language model and speech synthesis in the browser. Desktop Chrome recommended.'
+    },
+    links: [
+      { label: 'Web', url: 'https://afjk.github.io/star-guide-web/' },
+      { label: 'GitHub', url: 'https://github.com/afjk/star-guide-web' },
+    ]
+  },
+  {
+    id: 'pico-local-voice-agent',
+    type: 'oss',
+    typeLabel: 'OSS',
+    title: { ja: '星空ガイド · PICO Local Voice Agent', en: 'PICO Local Voice Agent' },
+    desc: {
+      ja: 'PICO 4 Ultra Enterpriseで日本語の音声対話を行うAndroidライブラリ。VRアプリに組み込めるAARとデモを公開。',
+      en: 'An Android library for Japanese voice conversations on PICO 4 Ultra Enterprise. Includes an AAR for VR apps and a standalone demo.'
+    },
+    links: [
+      { label: 'GitHub', url: 'https://github.com/afjk/pico-local-voice-agent' },
+    ]
+  },
+  {
+    id: 'atoms3r-offline-voice',
+    type: 'prototype',
+    typeLabel: 'Prototype',
+    title: { ja: 'AtomS3R Offline Voice', en: 'AtomS3R Offline Voice' },
+    desc: {
+      ja: 'M5Stack AtomS3Rで日本語のハンズフリー対話を試す実験。ネット接続なしで、声を聞き取り短い返事を読み上げます。',
+      en: 'A hands-free Japanese voice prototype on M5Stack AtomS3R. It listens and speaks short replies entirely offline.'
+    },
+    links: [
+      { label: 'GitHub', url: 'https://github.com/afjk/atoms3r-offline-voice' },
+    ]
+  },
+  {
+    id: 'xreal-aura-sensor-lab',
+    type: 'tool',
+    typeLabel: 'Tool',
+    title: { ja: 'AURA Sensor Lab', en: 'AURA Sensor Lab' },
+    desc: {
+      ja: 'XREAL AURAのセンサー値をブラウザで確認し、JSON Lines形式で記録する非公式ツール。グラスとCompute Puckだけでも表示できます。',
+      en: 'An unofficial XREAL AURA sensor viewer and JSON Lines recorder. View live readings in a browser or on the glasses with a Compute Puck.'
+    },
+    links: [
+      { label: 'GitHub', url: 'https://github.com/afjk/xreal-aura-sensor-lab' },
+    ]
+  },
+  {
     id: 'avp-antisleep',
     type: 'product',
     typeLabel: 'Product',
@@ -10,7 +91,8 @@ export const WORKS = [
     },
     stat: '',
     links: [
-      { label: 'BOOTH', url: 'https://afjk.booth.pm/' },
+      { label: 'BOOTH', url: 'https://afjk.booth.pm/items/7428640' },
+      { label: 'STL / 3MF', url: 'https://afjk.booth.pm/items/7397866' },
       { label: 'Etsy', url: 'https://www.etsy.com/jp/shop/AFJKLab' },
       { label: 'MakerWorld', url: 'https://makerworld.com/ja/@afjk01/upload' },
     ]

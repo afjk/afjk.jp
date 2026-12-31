@@ -9,13 +9,30 @@ document.addEventListener('DOMContentLoaded', () => {
     data: WORKS,
   });
 
-  const languageToggle = new LanguageToggle({
+  new LanguageToggle({
     buttonsSelector: '[data-lang-toggle]',
     onChange: lang => worksSection.render(lang),
   });
 
-  // Ensure initial render even if LanguageToggle early exits
-  worksSection.render(languageToggle.value);
+  const menu = document.querySelector('.menu-toggle');
+  const links = document.querySelector('#nav-links');
+  const close = () => menu.setAttribute('aria-expanded', 'false');
+  menu.addEventListener('click', () => {
+    menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+  });
+  document.addEventListener('click', event => {
+    if (!menu.contains(event.target)) close();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+      close();
+      menu.focus();
+    }
+  });
+  links.addEventListener('focusout', event => {
+    if (!links.contains(event.relatedTarget) && event.relatedTarget !== menu) close();
+  });
+  matchMedia('(max-width: 700px)').addEventListener('change', close);
 
   const stats = new StatsFetcher({
     endpoint: 'https://afjk.jp/presence/stats',
@@ -29,4 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   stats.run();
+  setInterval(() => {
+    if (!document.hidden) stats.run();
+  }, 60000);
 });
