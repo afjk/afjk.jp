@@ -54,19 +54,20 @@ at base commit `96ff46795f2e396bd51d8f20e80a93d079d560d4`.
 
 ## Selected X posts
 
-The Posts section is labeled **ピックアップ / Selected posts**. It contains the
-four individual post URLs previously selected for the homepage, rather than a
-profile timeline or a promise of automatically refreshed recent posts:
+The Posts section is labeled **ピックアップ / Selected posts**. A daily public search outside the website looks for original project posts by
+@afjk01. Verify the author, timestamp, original post and topic before including
+a candidate. Never use a search snippet alone. Search coverage is incomplete.
+If no newer post can be verified, keep the current four links and their order.
 
-- https://x.com/afjk01/status/1992045374941610023
-- https://x.com/afjk01/status/2025139388393685498
-- https://x.com/afjk01/status/1984967767293067764
-- https://x.com/afjk01/status/1973603383127974370
+Use `refreshPosts(html, verifiedUrls)` from `scripts/homepage-posts.mjs`.
+Only commit the resulting change to the four static cards in html/index.html.
+Check the diff and run the homepage tests before merging. The helper validates
+URL shape and ordering, not authorship or content.
 
 The profile timeline showed an empty state both on the homepage and in X's
 own embed preview. Individual post embeds were observable in the same browser.
 The selected-post approach keeps the existing official `widgets.js` and
-`data-dnt="true"`; it adds no paid API, credentials, scraper, or background job.
+`data-dnt="true"`; it adds no paid API, credentials, scraper, or server-side polling.
 
 Fallback markup deliberately contains only neutral numbered links, not manually
 reconstructed post excerpts or guessed publication dates. X supplies actual post
@@ -74,7 +75,7 @@ contents when the widgets load. Each card also has an independent bilingual
 permalink outside the replaceable blockquote, plus the section's profile link.
 Those links remain usable when X or browser privacy settings block an embed.
 
-The collection is manually curated and says so in both languages. The grid can
+The grid can
 shrink below 300px, preserving the homepage's 320px viewport support.
 
 ## Verification
@@ -88,8 +89,8 @@ git diff --check
 ```
 
 The tests cover bilingual data, unique identifiers, link shapes and local
-routes, repeated rendering in both languages, required caveats, the four selected
-post IDs, single widget loading, responsive grid rules, and independent
+routes, repeated rendering in both languages, required caveats, four unique matching
+post links and refresh behavior, single widget loading, responsive grid rules, and independent
 per-post and profile fallback links. These unit tests do not verify live X rendering or pixel layout. This static
 homepage does not have a build step.
 

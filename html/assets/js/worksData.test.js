@@ -1,3 +1,4 @@
+import { selectedLinks, refreshPosts } from '../../../scripts/homepage-posts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -86,7 +87,7 @@ test('new focus areas remain visible in both language modes', () => {
   }
 });
 
-test('selected posts use the four original URLs without invented excerpts or timeline claims', () => {
+test('selected posts use four distinct matching afjk01 URLs without invented excerpts or timeline claims', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
   const posts = html.match(/<section id="posts">([\s\S]*?)<\/section>/)?.[1];
   assert.ok(posts);
@@ -95,13 +96,13 @@ test('selected posts use the four original URLs without invented excerpts or tim
   assert.doesNotMatch(posts, /twitter-timeline|最近のポスト|Recent Posts/);
   const quotes = [...posts.matchAll(/<blockquote([^>]*)>([\s\S]*?)<\/blockquote>/g)];
   assert.equal(quotes.length, 4);
-  const ids = ['1992045374941610023', '2025139388393685498', '1984967767293067764', '1973603383127974370'];
+  const links = selectedLinks(posts);
   quotes.forEach(([_, attributes, content], i) => {
     assert.match(attributes, /class="twitter-tweet"/);
     assert.match(attributes, /data-dnt="true"/);
-    assert.ok(content.includes(`https://x.com/afjk01/status/${ids[i]}`));
+    assert.ok(content.includes(`${links[i]}`));
     assert.doesNotMatch(content, /<p|<time/);
-    assert.ok(posts.includes(`class="selected-post-link ext-link" href="https://x.com/afjk01/status/${ids[i]}"`));
+    assert.ok(posts.includes(`class="selected-post-link ext-link" href="${links[i]}"`));
   });
   assert.equal((html.match(/src="https:\/\/platform.twitter.com\/widgets.js"/g) || []).length, 1);
 });
@@ -115,6 +116,20 @@ test('selected posts stay responsive and keep independent bilingual fallback lin
   assert.match(fallback, /href="https:\/\/x.com\/afjk01"/);
   assert.match(fallback, /data-ja/);
   assert.match(fallback, /data-en/);
-  assert.match(html, /自動更新ではありません/);
-  assert.match(html, /not automatically updated/);
+  assert.match(html, /埋め込みが表示されない場合/);
+  assert.match(html, /If an embed does not load/);
+});
+
+test('post refresh preserves cards without new evidence and keeps only four newest links', () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const old = selectedLinks(html);
+  const latest = old.map(url => BigInt(url.split('/').pop())).reduce((a, b) => a > b ? a : b);
+  const next = 'https://x.com/afjk01/status/' + (latest + 1n);
+  assert.equal(refreshPosts(html, []), html);
+  assert.equal(refreshPosts(html, [...old, next + '?x', next.replace('afjk01', 'other')]), html);
+  const updated = refreshPosts(html, [next, next]);
+  assert.equal(selectedLinks(updated)[0], next);
+  assert.equal(refreshPosts(updated, [next]), updated);
+  assert.throws(() => selectedLinks(html.replace(old[0], next)));
+  assert.throws(() => selectedLinks(html.replaceAll(old[0], old[1])));
 });
