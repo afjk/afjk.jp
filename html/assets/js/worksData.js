@@ -1,7 +1,7 @@
 export const WORKS = [
   {
     id: 'shinpu-guide',
-    type: 'xr',
+    type: 'tool',
     typeLabel: '3D Guide',
     title: { ja: '新府城跡 立体ガイド', en: 'Shinpu Castle Ruins in 3D' },
     desc: {
@@ -15,7 +15,7 @@ export const WORKS = [
   },
   {
     id: 'gyoen-guide',
-    type: 'xr',
+    type: 'tool',
     typeLabel: '3D Guide',
     title: { ja: '新宿御苑 立体ガイド', en: 'Shinjuku Gyoen in 3D' },
     desc: {
@@ -29,7 +29,7 @@ export const WORKS = [
   },
   {
     id: 'star-guide-web',
-    type: 'prototype',
+    type: 'tool',
     typeLabel: 'Prototype',
     title: { ja: '星空ガイド Web', en: 'Star Guide Web' },
     desc: {
@@ -56,7 +56,7 @@ export const WORKS = [
   },
   {
     id: 'atoms3r-offline-voice',
-    type: 'prototype',
+    type: 'tool',
     typeLabel: 'Prototype',
     title: { ja: 'AtomS3R Offline Voice', en: 'AtomS3R Offline Voice' },
     desc: {
