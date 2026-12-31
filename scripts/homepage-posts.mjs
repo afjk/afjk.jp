@@ -27,11 +27,23 @@ export function refreshPosts(html, candidates) {
     permalink.test(url) && id(url) > id(latest));
   if (!fresh.length) return html;
   const next = [...new Set([...fresh, ...current])].sort(newestFirst).slice(0, 4);
+  // Keep captions with their original URL when a card moves.
+  const labels = new Map();
+  const labelPattern = /<span data-ja>[^<]*<\/span>\s*<span data-en>[^<]*<\/span>/;
+  for (const [card] of section.matchAll(/<article class="selected-post">[\s\S]*?<\/article>/g)) {
+    const url = card.match(/href="([^"]+)"/)[1];
+    const pair = card.match(labelPattern)?.[0];
+    if (!pair) throw new Error('Missing bilingual labels');
+    if (!pair.includes('Open post ')) labels.set(url, pair);
+  }
   let slot = 0;
   const updated = section.replace(/<article class="selected-post">[\s\S]*?<\/article>/g,
     card => {
       const index = slot++;
-      return card.replaceAll(current[index], next[index]);
+      const number = String(index + 1).padStart(2, '0');
+      const pair = labels.get(next[index]) ??
+        `<span data-ja>投稿 ${number} を X で開く</span>\n          <span data-en>Open post ${number} on X</span>`;
+      return card.replaceAll(current[index], next[index]).replace(labelPattern, () => pair);
     });
   selectedLinks(updated);
   return html.replace(section, () => updated);

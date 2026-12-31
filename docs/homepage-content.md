@@ -60,7 +60,9 @@ a candidate. Never use a search snippet alone. Search coverage is incomplete.
 If no newer post can be verified, keep the current four links and their order.
 
 Use `refreshPosts(html, verifiedUrls)` from `scripts/homepage-posts.mjs`.
-Only commit the resulting change to the four static cards in html/index.html.
+Only commit changes to the paired links and their short bilingual topic labels
+in the four static cards in html/index.html. Verified captions travel with
+each URL. New URLs default to neutral numbered links until labeled.
 Check the diff and run the homepage tests before merging. The helper validates
 URL shape and ordering, not authorship or content.
 
@@ -69,7 +71,7 @@ own embed preview. Individual post embeds were observable in the same browser.
 The selected-post approach keeps the existing official `widgets.js` and
 `data-dnt="true"`; it adds no paid API, credentials, scraper, or server-side polling.
 
-Fallback markup deliberately contains only neutral numbered links, not manually
+Fallback markup deliberately contains short bilingual topic links, not manually
 reconstructed post excerpts or guessed publication dates. X supplies actual post
 contents when the widgets load. Each card also has an independent bilingual
 permalink outside the replaceable blockquote, plus the section's profile link.
