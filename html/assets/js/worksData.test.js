@@ -129,6 +129,13 @@ test('post refresh preserves cards without new evidence and keeps only four newe
   assert.equal(refreshPosts(html, [...old, next + '?x', next.replace('afjk01', 'other')]), html);
   const updated = refreshPosts(html, [next, next]);
   assert.equal(selectedLinks(updated)[0], next);
+  const cards = page => [...page.matchAll(/<article class="selected-post">([\s\S]*?)<\/article>/g)]
+    .map(([, body]) => body.match(/<span data-ja>[^<]+<\/span>\s*<span data-en>[^<]+<\/span>/)[0]);
+  assert.match(cards(updated)[0], /Open post 01 on X/);
+  const previous = cards(html);
+  previous.slice(0, 3).forEach((pair, i) => {
+    if (!pair.includes('Open post ')) assert.equal(cards(updated)[i + 1], pair);
+  });
   assert.equal(refreshPosts(updated, [next]), updated);
   assert.throws(() => selectedLinks(html.replace(old[0], next)));
   assert.throws(() => selectedLinks(html.replaceAll(old[0], old[1])));

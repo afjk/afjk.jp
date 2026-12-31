@@ -552,6 +552,12 @@
       background: var(--surface);
     }
 
+    .selected-post-link.ext-link {
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
     .selected-post iframe { max-width: 100% !important; }
 
     @media (max-width: 600px) {
