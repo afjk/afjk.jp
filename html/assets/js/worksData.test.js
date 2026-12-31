@@ -116,8 +116,8 @@ test('selected posts stay responsive and keep independent bilingual fallback lin
   assert.match(fallback, /href="https:\/\/x.com\/afjk01"/);
   assert.match(fallback, /data-ja/);
   assert.match(fallback, /data-en/);
-  assert.match(posts, /埋め込みが表示されない場合/);
-  assert.match(posts, /If an embed does not load/);
+  assert.match(html, /埋め込みが表示されない場合/);
+  assert.match(html, /If an embed does not load/);
 });
 
 test('post refresh preserves cards without new evidence and keeps only four newest links', () => {
