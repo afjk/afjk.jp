@@ -18,7 +18,7 @@ codex -C . --sandbox workspace-write --ask-for-approval never
 - 作業 branch は `codex/<task-name>` を使う
 - `git push --force` は使わない
 - `--admin` merge は使わない
-- production deploy は行わない
+- ユーザーが対象の変更について「本番に反映して」などと明示的に依頼した場合に限り、agent は本番デプロイを実行できる
 - secrets / token / `.env` の中身を表示しない
 - repository settings は変更しない
 
@@ -28,12 +28,18 @@ codex -C . --sandbox workspace-write --ask-for-approval never
 - `experiment/**` branch を使ってもよい
 - `codex/**` と `experiment/**` への push で staging deploy が自動実行される
 - staging は実験環境であり、最後に deploy された branch で上書きされる
-- production deploy は release workflow のみで行う
 - agent は可能なら次まで完了する
   - branch push
   - PR 作成
   - squash merge
   - remote branch 削除
+
+## 本番デプロイ
+
+- 実装、PR 作成、マージ、staging 確認だけの依頼に本番デプロイは含めない
+- 本番デプロイは GitHub Release を公開して `.github/workflows/deploy.yml` を起動する方法に限る
+- 配信元は `origin/main`。Release の公開直前に、先頭が依頼された変更を含む検証済みコミットと一致し、必要な CI が通っていることを確認する
+- 公開後は workflow の結果と本番 URL での動作を確認し、リリース番号と確認結果を報告する
 
 ## Scope の扱い
 
