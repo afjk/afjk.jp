@@ -29,9 +29,11 @@ document.addEventListener('DOMContentLoaded', () => {
       menu.focus();
     }
   });
-  links.addEventListener('focusout', event => {
+  const closeOnFocusExit = event => {
     if (!links.contains(event.relatedTarget) && event.relatedTarget !== menu) close();
-  });
+  };
+  menu.addEventListener('focusout', closeOnFocusExit);
+  links.addEventListener('focusout', closeOnFocusExit);
   matchMedia('(max-width: 700px)').addEventListener('change', close);
 
   const stats = new StatsFetcher({
