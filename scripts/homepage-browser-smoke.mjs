@@ -49,6 +49,25 @@ try {
       assert.equal(await page.locator('html').getAttribute('lang'), lang);
       assert.equal(await page.locator('.work-card').count(), WORKS.length);
       assert.equal(await page.locator('.work-card h3').allTextContents().then(t => t.map(x => x.trim()).join('|')), WORKS.map(w => w.title[lang]).join('|'));
+      if (width <= 700) {
+        const toggle = page.locator('.menu-toggle');
+        const links = page.locator('#nav-links');
+        await toggle.focus();
+        await page.keyboard.press('Enter');
+        assert.ok(await links.isVisible());
+        await page.keyboard.press('Shift+Tab');
+        assert.ok(await page.locator('.nav-logo:focus').count());
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        assert.ok(await links.isHidden());
+
+        await toggle.focus();
+        await page.keyboard.press('Space');
+        await page.keyboard.press('Tab');
+        assert.ok(await links.locator('a[href="#works"]:focus').count());
+        await page.keyboard.press('Escape');
+        assert.ok(await links.isHidden());
+        assert.ok(await page.locator('.menu-toggle:focus').count());
+      }
       await noOverflow(page, `${width}/${lang}`);
     }
     await page.reload({ waitUntil: 'networkidle' });
